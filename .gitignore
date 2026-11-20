@@ -1,0 +1,15 @@
+# --- CONFIDENTIAL: Kuku input pack, runs, caches, raw model outputs. Never commit. ---
+private/
+*.zip
+runs/
+cache/
+feedback.json
+# local env / secrets
+.env
+hookforge.toml
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+.DS_Store

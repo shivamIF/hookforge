@@ -1,0 +1,134 @@
+EPISODE NUMBER: Episode 2
+EPISODE LOGLINE: Hiding behind a curtain while Dr. Hale threatens Mr. Crane, Elena learns the surgeon is stealing from the hospital, and is caught with the old man's key.
+CONTINUITY NOTES: Picks up seconds after Episode 1 as Hale enters Room 9.
+
+--- SCRIPT START ---
+
+SCENE 01
+SCENE HEADING: INT. ROOM 9 – NIGHT
+SCENE START: 00:00.00
+SCENE END: 01:05.00
+
+ACTIONS AND DIALOGUE:
+
+**CAMERA:**
+Start: (00:00.00) | End: (00:03.00)
+Close-up on Elena pressed behind a privacy curtain, holding her breath.
+
+**DR. HALE (Venomous):**
+Start: (00:00.50) | End: (00:03.00)
+"You should have died last winter, old man."
+
+**CAMERA:**
+Start: (00:03.00) | End: (00:07.00)
+Medium shot of Hale leaning over Crane's bed, gripping the rail.
+
+**MR. CRANE (Unafraid):**
+Start: (00:03.50) | End: (00:06.50)
+"And you should have stopped stealing from my hospital."
+
+**CAMERA:**
+Start: (00:07.00) | End: (00:10.00)
+Close-up on Elena behind the curtain, eyes widening.
+
+**DR. HALE (Cold, Threatening):**
+Start: (00:10.00) | End: (00:14.00)
+"One more word and your heart monitor fails tonight."
+
+**CAMERA:**
+Start: (00:10.00) | End: (00:14.00)
+Low-angle shot of Hale's hand hovering over the monitor cables.
+
+**ACTION:**
+Start: (00:14.00) | End: (00:17.00)
+Elena's elbow brushes a metal tray; it clatters to the floor.
+
+**SOUND FX:**
+Start: (00:14.50) | End: (00:15.50)
+Loud metallic crash.
+
+**CAMERA:**
+Start: (00:14.00) | End: (00:18.00)
+Whip pan to the curtain as Hale spins around.
+
+**DR. HALE (Sharp):**
+Start: (00:17.00) | End: (00:18.50)
+"Who's there?"
+
+**ACTION:**
+Start: (00:18.50) | End: (00:21.00)
+Hale rips the curtain open, revealing Elena.
+
+**CAMERA:**
+Start: (00:18.00) | End: (00:22.00)
+Close-up on Hale's face darkening with fury.
+
+**DR. HALE (Furious):**
+Start: (00:22.00) | End: (00:25.00)
+"You were fired. What are you doing in this room?"
+
+**CAMERA:**
+Start: (00:22.00) | End: (00:26.00)
+Close-up on Elena's sleeve, the brass key slipping out and falling.
+
+**SOUND FX:**
+Start: (00:25.50) | End: (00:26.50)
+The key rings against the tile floor.
+
+**CAMERA:**
+Start: (00:26.00) | End: (00:30.00)
+Insert on Hale picking up the key and recognising the crest.
+
+**DR. HALE (Stunned, Then Dangerous):**
+Start: (00:30.00) | End: (00:34.00)
+"This key opens the founder's vault. Where did you get it?"
+
+**CAMERA:**
+Start: (00:30.00) | End: (00:35.00)
+Over-the-shoulder shot from Crane's bed as Hale advances on Elena.
+
+**ELENA (Defiant):**
+Start: (00:35.00) | End: (00:38.00)
+"Ask yourself why a thief is so afraid of a key."
+
+**CAMERA:**
+Start: (00:35.00) | End: (00:40.00)
+Close-up on Hale's jaw tightening; he raises his hand as if to strike.
+
+**MR. CRANE (Commanding):**
+Start: (00:40.00) | End: (00:42.50)
+"Touch her and you lose everything."
+
+**CAMERA:**
+Start: (00:40.00) | End: (00:45.00)
+Two-shot: Hale freezes, looking from Crane to Elena.
+
+**DR. HALE (Quiet, Ominous):**
+Start: (00:45.00) | End: (00:49.00)
+"Then I will make sure she is gone before sunrise."
+
+**CAMERA:**
+Start: (00:45.00) | End: (00:50.00)
+Close-up on Elena as Hale pockets the key and walks out.
+
+**ACTION:**
+Start: (00:50.00) | End: (00:55.00)
+Crane grips Elena's wrist with surprising strength.
+
+**MR. CRANE (Urgent, Whispering):**
+Start: (00:55.00) | End: (00:59.00)
+"He has the key. Now he will come for you."
+
+**CAMERA:**
+Start: (00:50.00) | End: (01:00.00)
+Slow push-in on Elena's frightened face.
+
+**SOUND FX:**
+Start: (01:00.00) | End: (01:04.00)
+Heartbeat pulse building to an ominous cliffhanger peak.
+
+**CAMERA:**
+Start: (01:00.00) | End: (01:05.00)
+Cut to black.
+
+--- SCRIPT END ---

@@ -1,0 +1,144 @@
+# HookForge — story-aware promo finder for microdramas
+
+HookForge reads a microdrama screenplay pack and recommends **promo clips**: exact
+source segments (episode, in-point, out-point, in order) that open on a hook within
+3 seconds, end on an unresolved cliffhanger, and make sense to someone who has never
+seen the show. It ranks them, builds a non-repetitive slate with a posting order, and
+shows why each recommendation works and what could go wrong (spoilers, misleading
+joins, missing context).
+
+It is an editor's assistant: it recommends and explains; the editor decides.
+
+> Built for the Kuku AI Generalist assignment, Problem 1 ("Find the Promos").
+> The Kuku input pack is confidential and is **not** in this repository.
+
+---
+
+## Quick start
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate      # Python 3.10+ (3.12 used)
+pip install -r requirements.txt
+pytest -q                                                 # 20 tests, no network, no confidential data
+uvicorn app.server:app --port 8765                        # open http://localhost:8765
+```
+
+On first launch with no stored runs, the app analyses the bundled sample series
+(`samples/the_night_nurse`, an original 3-episode script written for this project).
+Use **New run** in the UI to analyse your own pack (`.zip` or episode `.txt` files),
+or the CLI:
+
+```bash
+python -m hookforge.cli run path/to/scripts.zip                       # rule engine, no key needed
+```
+
+### Plugging in a model (any provider, no code changes)
+
+| Provider | Settings |
+|---|---|
+| Gemini (free tier) | `HOOKFORGE_PROVIDER=openai_compat HOOKFORGE_MODEL=<gemini model id> HOOKFORGE_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai HOOKFORGE_API_KEY_ENV=GEMINI_API_KEY` |
+| Anthropic | `HOOKFORGE_PROVIDER=anthropic HOOKFORGE_MODEL=claude-opus-5-5` + `ANTHROPIC_API_KEY` |
+| Groq / OpenRouter / OpenAI / Together | `HOOKFORGE_PROVIDER=openai_compat` + that service's base URL and key env |
+| Local (Ollama, vLLM, LM Studio) | `HOOKFORGE_PROVIDER=openai_compat HOOKFORGE_BASE_URL=http://localhost:11434/v1` |
+
+Same via CLI flags (`--provider --model --base-url`), `hookforge.toml` (see
+`hookforge.example.toml`) or the **New run** page. Keys are read from environment
+variables only. Adding a new backend = one `Provider` subclass in
+`hookforge/llm/providers.py`; business logic never imports a provider.
+
+If the model is missing, misconfigured or failing, the run continues on the rule
+engine and says so in the manifest — it never silently pretends a model ran.
+
+---
+
+## What it does
+
+| Stage | Who does it | Output |
+|---|---|---|
+| Parse zip/txt → episodes, scenes, events with stable IDs (`E007-S02-B015`), timestamps, speakers, delivery, SFX | code | `01_parsed/` + parse issues |
+| Beat map: hook / cliff / intensity / visual value per event from dialogue, delivery, camera, action, sound | rules (+ model refinement) | `02_intelligence/beat_map.json` |
+| Story bible: characters + aliases, relationships, arcs, **reveal registry by episode** | rules (+ model) | `story_bible.json` |
+| Candidates: single stretch, cold-open multi-beat, cross-episode trailer | rules + model proposals (by event ID only) | `04_candidates/` |
+| Validation: 20–60 s, hook ≤ 3 s, cuts never inside a line, IDs resolve, no double-counted footage | code | blocking risks |
+| Zero-context test (model sees **only the clip**), spoiler level, narrative-integrity issues | model, rule fallback | per-candidate |
+| Ranking (quality − explicit risk penalties ± editor feedback), slate (MMR), posting plan, cut-point variants | code | `05_final/` |
+
+**Why the split:** models are good at narrative judgement and bad at arithmetic and
+provenance. Every timestamp comes from the parser; the model can only *name event IDs*,
+which are resolved and validated in code. Hallucinated IDs are rejected and logged.
+
+### Timing model (verified on the data)
+Timestamps are episode-relative and continuous across scenes. `CAMERA` blocks tile the
+timeline; `ACTION`, dialogue and `SOUND FX` blocks describe the same footage and overlap
+them. A segment is an interval on one episode's timeline, so promo runtime = union of
+segment intervals — never the sum of event durations, and gaps between segments are
+not footage.
+
+---
+
+## Using the app
+
+- **Promos** — recommended slate with posting plan, or full individual ranking.
+- **Promo dossier** — storyboard, exact segments, hook/cliff, why it works, scores,
+  zero-context checklist, spoiler level, integrity risks, cut-point lab, the screenplay
+  evidence in playback order, approve/reject with reasons.
+- **Series intelligence** — premise, intensity strip for every episode (click for the
+  episode beat map), arcs, reveal registry, characters, relationships.
+- **Creative brief** — e.g. "Ana's defiance without spoiling the identity twist";
+  interpreted into constraints, then filters and *generates* matching candidates.
+- **Quality & failures** — hard-constraint re-check, rejected candidates and why,
+  model-proposal grounding log, parse issues, automatic weak-spot warnings.
+- **Editor feedback** — the exact rules that turn approvals/rejections into ranking changes.
+- Spoiler mode (conservative / balanced / aggressive) and export (MD / CSV / JSON) in the top bar.
+
+## Outputs of a run (`private/runs/<run_id>/`)
+
+```
+manifest.json            input hash, engine, prompt set, stage stats, errors, timings
+run.log                  processing log (no screenplay text)
+01_parsed/               series.json, parse_report.json
+02_intelligence/         story_bible.json, beat_map.json
+03_raw_model_responses/  every model reply exactly as received (incl. invalid ones)
+04_candidates/           candidates_all.json (valid + invalid), rejected.json
+05_final/                ranked.json, slate.json, promos.md, promos.csv
+06_evaluation/           quality_report.json
+```
+
+## Reproducibility
+- Prompt sets are frozen folders: `hookforge/prompts/v1` (original submission run) and `v2` (current default).
+  Select with `HOOKFORGE_PROMPT_SET`; `HOOKFORGE_PROMPT_DIR` points at a private archive of exact templates.
+- Every run's `manifest.json` records input ID, run ID, model and configuration (`reproduce`), a SHA-256 per prompt
+  file and a code fingerprint, and `prompts_used/` holds a copy of the templates.
+- Model replies are cached by provider, model, prompt set, prompt text and (from v2) output schema, so a replay with
+  the same prompts makes no model calls. v1 runs keep their original ranking logic so they replay exactly.
+
+## Confidentiality
+- `private/` (input pack, runs, caches, raw model outputs, eval sheets) is git-ignored.
+- `HOOKFORGE_PUBLIC_DEMO=1` (set in the Dockerfile) restricts the server to the bundled
+  sample and user uploads, lists no stored runs, and keeps files in a temp dir.
+- Logs record IDs and counts, not screenplay text.
+
+## Deploy the public demo
+`Dockerfile` targets Hugging Face Spaces (Docker SDK) or any container host; it contains
+only code and the original sample series.
+
+## Repository map
+```
+hookforge/ingest/parser.py     zip/txt → typed Series, parse issues
+hookforge/timeline.py          snapping, safe cuts, runtime maths
+hookforge/intel/beats.py       rule beat scoring
+hookforge/intel/story.py       rule story bible, reveal registry, arcs
+hookforge/intel/llm_stages.py  prompts' schemas, model stages, merge logic
+hookforge/prompts/v1/*.md      versioned prompt templates
+hookforge/llm/                 provider-neutral client (retry, repair, cache, raw log) + providers
+hookforge/discover/            window scoring, candidate generators, proposal resolution
+hookforge/evaluate/            hard validation, spoiler/integrity rules, quality report
+hookforge/rank.py              ranking, redundancy, slate (MMR), posting plan
+hookforge/cutlab.py            alternative cut points
+hookforge/feedback.py          editor feedback → transparent adjustments
+hookforge/brief.py             creative-brief search
+hookforge/pipeline.py          orchestration, run folder, exports
+app/                           FastAPI server + single-page UI
+scripts/human_eval.py          blind annotation sheet + Precision@K
+docs/                          PRD, evaluation, failure log, AI usage, walkthrough, interview prep
+```

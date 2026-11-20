@@ -1,0 +1,183 @@
+EPISODE NUMBER: Episode 1
+EPISODE LOGLINE: Night nurse Elena is publicly fired after Dr. Hale blames her for a patient's collapse, until a frail old patient in Room 9 quietly tells her he saw everything.
+CONTINUITY NOTES: First episode. Establishes Elena, Dr. Victor Hale, Head Nurse Brandt and the mysterious patient Mr. Crane.
+
+--- SCRIPT START ---
+
+SCENE 01
+Scene heading: INT. ST. AGNES HOSPITAL – WARD CORRIDOR – NIGHT
+Scene start: 00:00.00
+Scene end: 00:41.00
+
+Actions and dialogue:
+
+**CAMERA:**
+Start: (00:00.00) | End: (00:02.50)
+Close-up on a heart monitor flatlining as an alarm blares.
+
+**SOUND FX:**
+Start: (00:00.00) | End: (00:02.50)
+Shrill flatline alarm.
+
+**CAMERA:**
+Start: (00:02.50) | End: (00:05.00)
+Medium shot as Dr. Hale storms into the corridor and points at Elena.
+
+**DR. HALE (Furious, Accusing):**
+Start: (00:02.60) | End: (00:04.80)
+"You switched his medication!"
+
+**CAMERA:**
+Start: (00:05.00) | End: (00:08.00)
+Close-up on Elena, stunned, clutching a patient chart.
+
+**ELENA (Shocked):**
+Start: (00:05.20) | End: (00:07.60)
+"Dr. Hale, I gave exactly what you prescribed."
+
+**CAMERA:**
+Start: (00:08.00) | End: (00:12.00)
+Wide shot of nurses and patients gathering to watch.
+
+**HEAD NURSE BRANDT (Cold):**
+Start: (00:08.40) | End: (00:11.60)
+"Elena, the chart says otherwise. Your initials are on it."
+
+**ACTION:**
+Start: (00:12.00) | End: (00:15.00)
+Elena flips the chart and sees a signature she never wrote.
+
+**CAMERA:**
+Start: (00:12.00) | End: (00:15.00)
+Insert on a forged signature on the medication chart.
+
+**ELENA (Whispering, Horrified):**
+Start: (00:15.00) | End: (00:17.20)
+"That is not my handwriting."
+
+**CAMERA:**
+Start: (00:15.00) | End: (00:17.20)
+Close-up on Elena staring at the chart.
+
+**CAMERA:**
+Start: (00:17.20) | End: (00:21.00)
+Close-up on Dr. Hale smirking for a split second before masking it with concern.
+
+**DR. HALE (Smooth, Menacing):**
+Start: (00:17.40) | End: (00:20.80)
+"Nobody will believe a night nurse over a chief surgeon."
+
+**CAMERA:**
+Start: (00:21.00) | End: (00:25.00)
+Medium shot as Brandt holds out her hand for Elena's badge.
+
+**HEAD NURSE BRANDT (Final):**
+Start: (00:21.20) | End: (00:24.50)
+"Your badge. You are finished at St. Agnes."
+
+**ACTION:**
+Start: (00:25.00) | End: (00:28.00)
+Elena slowly unclips her badge and drops it into Brandt's palm, tears in her eyes.
+
+**CAMERA:**
+Start: (00:25.00) | End: (00:28.00)
+Extreme close-up on the badge landing in Brandt's palm.
+
+**ELENA (Breaking):**
+Start: (00:28.20) | End: (00:31.00)
+"I have worked nights here for six years."
+
+**CAMERA:**
+Start: (00:28.00) | End: (00:33.00)
+Tracking shot following Elena down the corridor as whispers follow her.
+
+**CAMERA:**
+Start: (00:33.00) | End: (00:37.00)
+Close-up on a door marked ROOM 9 creaking open.
+
+**MR. CRANE (O.S.) (Frail, Knowing):**
+Start: (00:34.00) | End: (00:37.00)
+"Nurse. I saw who changed that chart."
+
+**CAMERA:**
+Start: (00:37.00) | End: (00:40.00)
+Close-up on Elena freezing mid-step, turning toward the voice.
+
+**SOUND FX:**
+Start: (00:38.00) | End: (00:41.00)
+Low ominous drone swells to a cliffhanger sting.
+
+**CAMERA:**
+Start: (00:40.00) | End: (00:41.00)
+Cut to black.
+
+SCENE 02
+Scene heading: INT. ROOM 9 – NIGHT
+Scene start: 00:41.00
+Scene end: 01:12.00
+
+**CAMERA:**
+Start: (00:41.00) | End: (00:45.00)
+Wide shot of a dim private room; an old man, Mr. Crane, sits upright in bed.
+
+**ELENA (Wary):**
+Start: (00:41.50) | End: (00:43.50)
+"Who are you?"
+
+**MR. CRANE (Calm):**
+Start: (00:43.80) | End: (00:47.00)
+"Someone this hospital has forgotten. Sit down."
+
+**CAMERA:**
+Start: (00:45.00) | End: (00:50.00)
+Two-shot as Elena sits on the edge of the chair.
+
+**MR. CRANE (Grave):**
+Start: (00:47.40) | End: (00:51.50)
+"Hale changed the chart at midnight. I watched him do it."
+
+**CAMERA:**
+Start: (00:50.00) | End: (00:54.00)
+Close-up on Elena, hope flickering.
+
+**ELENA (Urgent):**
+Start: (00:52.00) | End: (00:54.00)
+"Then tell the board!"
+
+**CAMERA:**
+Start: (00:54.00) | End: (00:58.00)
+Close-up on Crane smiling faintly.
+
+**MR. CRANE (Mysterious):**
+Start: (00:54.50) | End: (00:58.00)
+"The board does what I tell it to. But not yet."
+
+**CAMERA:**
+Start: (00:58.00) | End: (01:02.00)
+Medium shot as Crane presses a heavy brass key into Elena's hand.
+
+**MR. CRANE (Firm):**
+Start: (00:58.40) | End: (01:01.80)
+"Come back tomorrow night. Bring this. Tell no one."
+
+**CAMERA:**
+Start: (01:02.00) | End: (01:06.00)
+Insert on the brass key engraved with the hospital crest.
+
+**ACTION:**
+Start: (01:06.00) | End: (01:09.00)
+Footsteps approach the door; Elena hides the key in her sleeve.
+
+**CAMERA:**
+Start: (01:06.00) | End: (01:10.00)
+Close-up on the door handle turning.
+
+**DR. HALE (O.S.) (Suspicious):**
+Start: (01:08.00) | End: (01:10.50)
+"Who is in there with him?"
+
+**CAMERA:**
+Start: (01:10.50) | End: (01:12.00)
+Cut to black.
+
+--- SCRIPT END ---

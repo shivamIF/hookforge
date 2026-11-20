@@ -1,0 +1,6 @@
+private
+.venv
+**/__pycache__
+.git
+.claude
+*.zip

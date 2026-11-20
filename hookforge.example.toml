@@ -1,0 +1,14 @@
+# Copy to hookforge.toml (git-ignored). Environment variables override this file.
+# Keys are NEVER stored here: set them as environment variables (name given by api_key_env).
+spoiler_mode = "balanced"      # conservative | balanced | aggressive
+max_judge = 40                 # candidates sent to the model judge
+
+[model]
+provider = "none"              # none | anthropic | openai_compat
+model = ""                     # e.g. "claude-opus-5-5" | "gemini-2.5-flash" | "llama-3.3-70b-versatile"
+base_url = ""                  # openai_compat only, e.g. https://generativelanguage.googleapis.com/v1beta/openai
+api_key_env = ""               # default: ANTHROPIC_API_KEY / OPENAI_API_KEY
+structured = "json_schema"     # json_schema | json_object | prompt  (auto-degrades if unsupported)
+max_tokens = 8000
+concurrency = 4
+effort = ""                    # anthropic only: low | medium | high

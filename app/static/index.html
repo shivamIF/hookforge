@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HookForge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">◆</span> HookForge <span class="sub">promo intelligence</span></div>
+  <div class="series" id="seriesTitle">—</div>
+  <div class="topctl">
+    <span class="engine" id="engineBadge">engine</span>
+    <label class="sel">Spoilers
+      <select id="spoilerMode">
+        <option value="conservative">Conservative</option>
+        <option value="balanced">Balanced</option>
+        <option value="aggressive">Aggressive</option>
+      </select>
+    </label>
+    <div class="export">
+      <button class="ghost" id="exportBtn">Export ▾</button>
+      <div class="menu" id="exportMenu">
+        <a href="/api/export/md">Markdown report</a>
+        <a href="/api/export/csv">CSV (edit list)</a>
+        <a href="/api/export/json">JSON</a>
+      </div>
+    </div>
+  </div>
+</header>
+<nav class="side">
+  <a href="#/discover" data-r="discover"><i>▶</i>Promos</a>
+  <a href="#/overview" data-r="overview"><i>◎</i>Series intelligence</a>
+  <a href="#/brief" data-r="brief"><i>✎</i>Creative brief</a>
+  <a href="#/quality" data-r="quality"><i>✓</i>Quality &amp; failures</a>
+  <a href="#/feedback" data-r="feedback"><i>↺</i>Editor feedback</a>
+  <a href="#/run" data-r="run"><i>＋</i>New run</a>
+  <div class="sidefoot" id="sideFoot"></div>
+</nav>
+<main id="view"><div class="loading">Loading…</div></main>
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+EPISODE NUMBER: Episode 3
+EPISODE LOGLINE: Hunted through the hospital basement, Elena reaches the founder's vault first and discovers that Mr. Crane is the hospital's presumed-dead founder.
+CONTINUITY NOTES: Same night. Hale has the key; Elena has the vault code Crane whispered.
+
+--- SCRIPT START ---
+
+SCENE 01
+Scene heading: INT. HOSPITAL BASEMENT – NIGHT
+Scene start: 00:00.00
+Scene end: 01:10.00
+
+Actions and dialogue:
+
+**CAMERA:**
+Start: (00:00.00) | End: (00:03.00)
+Wide shot of a flickering basement corridor; Elena runs barefoot, shoes in hand.
+
+**SOUND FX:**
+Start: (00:00.00) | End: (00:03.00)
+Fluorescent lights buzzing and failing.
+
+**ELENA (Breathless):**
+Start: (00:03.00) | End: (00:05.00)
+"Seven, four, one, nine."
+
+**CAMERA:**
+Start: (00:03.00) | End: (00:08.00)
+Close-up on Elena punching the code into an old vault keypad.
+
+**SOUND FX:**
+Start: (00:08.00) | End: (00:09.00)
+Heavy mechanical clunk as the vault unlocks.
+
+**CAMERA:**
+Start: (00:08.00) | End: (00:12.00)
+Medium shot as the vault door swings open, revealing shelves of old files and a portrait.
+
+**ACTION:**
+Start: (00:12.00) | End: (00:16.00)
+Elena pulls down a framed portrait of a young man in a surgeon's coat.
+
+**CAMERA:**
+Start: (00:12.00) | End: (00:16.00)
+Insert on the brass plate: FOUNDER, HAROLD CRANE.
+
+**ELENA (Stunned):**
+Start: (00:16.00) | End: (00:19.00)
+"Harold Crane... the founder died twenty years ago."
+
+**CAMERA:**
+Start: (00:16.00) | End: (00:20.00)
+Close-up on Elena as realisation dawns.
+
+**ELENA (Whispering):**
+Start: (00:20.00) | End: (00:23.00)
+"He never died. He is the man in Room 9."
+
+**CAMERA:**
+Start: (00:23.00) | End: (00:27.00)
+Close-up on a file labelled HALE – FINANCIAL IRREGULARITIES.
+
+**ACTION:**
+Start: (00:27.00) | End: (00:30.00)
+Elena opens the file; pages of forged invoices spill out.
+
+**SOUND FX:**
+Start: (00:30.00) | End: (00:32.00)
+Footsteps echo down the corridor.
+
+**CAMERA:**
+Start: (00:27.00) | End: (00:33.00)
+Medium shot of Elena stuffing the papers inside her coat.
+
+**DR. HALE (O.S.) (Mocking):**
+Start: (00:33.00) | End: (00:36.00)
+"Looking for something, Nurse Elena?"
+
+**CAMERA:**
+Start: (00:33.00) | End: (00:38.00)
+Wide shot: Hale silhouetted in the vault doorway holding the brass key.
+
+**ELENA (Defiant):**
+Start: (00:38.00) | End: (00:41.00)
+"Proof. Of everything you stole."
+
+**CAMERA:**
+Start: (00:38.00) | End: (00:43.00)
+Close-up on Hale stepping inside and pulling the vault door behind him.
+
+**DR. HALE (Soft, Lethal):**
+Start: (00:43.00) | End: (00:47.00)
+"Then you can keep it. Down here. Forever."
+
+**ACTION:**
+Start: (00:47.00) | End: (00:51.00)
+Hale slams the vault door shut, locking Elena inside.
+
+**SOUND FX:**
+Start: (00:47.50) | End: (00:49.00)
+Deafening slam of steel.
+
+**CAMERA:**
+Start: (00:47.00) | End: (00:52.00)
+Close-up on Elena pounding on the steel door in darkness.
+
+**ELENA (Screaming):**
+Start: (00:52.00) | End: (00:54.50)
+"Let me out!"
+
+**CAMERA:**
+Start: (00:54.50) | End: (01:00.00)
+Close-up on the air vent as a faint hiss begins.
+
+**SOUND FX:**
+Start: (00:55.00) | End: (01:00.00)
+Hiss of gas seeping through the vent.
+
+**CAMERA:**
+Start: (01:00.00) | End: (01:05.00)
+Extreme close-up on Elena's eyes widening in the dark.
+
+**ELENA (Terrified, Whispering):**
+Start: (01:01.00) | End: (01:04.00)
+"He is not locking me in. He is gassing me."
+
+**SOUND FX:**
+Start: (01:04.00) | End: (01:09.00)
+String drone swells to an ominous cliffhanger peak.
+
+**CAMERA:**
+Start: (01:05.00) | End: (01:10.00)
+Cut to black.
+
+--- SCRIPT END ---
