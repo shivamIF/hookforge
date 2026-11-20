@@ -22,16 +22,40 @@ from typing import Any, Dict, Optional, Tuple, Type, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from ..config import ModelConfig
+from .keystore import scrub
+
+QUOTA_STOP = 3            # quota errors in a row before the client stops calling the model for this run
+# Endpoints every saved run used. They add nothing to the cache key, so existing caches stay valid;
+# any other endpoint gets its own cache space.
+LEGACY_ENDPOINTS = {"", "https://generativelanguage.googleapis.com/v1beta/openai", "https://api.openai.com/v1",
+                    "https://api.anthropic.com"}
+
+
+def endpoint_tag(cfg: ModelConfig) -> str:
+    """Cache-key part that separates endpoints (and endpoint-specific request settings)."""
+    url = (cfg.base_url or "").strip().rstrip("/")
+    if "://" in url:
+        scheme, rest = url.split("://", 1)
+        host, _, path = rest.partition("/")
+        url = f"{scheme.lower()}://{host.lower()}" + (f"/{path}" if path else "")
+    tag = "" if url in LEGACY_ENDPOINTS else url
+    if cfg.extra:
+        tag += "|extra=" + json.dumps(cfg.extra, sort_keys=True)
+    return tag
 
 log = logging.getLogger("hookforge.llm")
 T = TypeVar("T", bound=BaseModel)
 
 
 class ProviderError(Exception):
-    def __init__(self, msg: str, retryable: bool = False, wait: float = 0.0):
+    """kind: rate_limit | quota | auth | bad_request | server | connection | bad_response | truncated | other.
+    'quota' means the provider's quota or credit is used up: it is never retried, and after
+    QUOTA_STOP of them in a row the client stops calling the model for the rest of the run."""
+    def __init__(self, msg: str, retryable: bool = False, wait: float = 0.0, kind: str = "other"):
         super().__init__(msg)
         self.retryable = retryable
         self.wait = wait
+        self.kind = kind
 
 
 class NotConfigured(ProviderError):
@@ -106,6 +130,18 @@ class LLMClient:
         self.max_new_calls: Optional[int] = None
         self.new_calls_started = 0
         self.budget_blocked = 0
+        # quota handling: never switch model; stop calling this one and report what happened
+        self.quota_streak = 0
+        self.quota_exhausted = ""          # scrubbed provider message once the stop triggers
+        self.skipped = 0
+        self.coverage: Dict[str, Dict[str, Any]] = {}   # task -> ok / failed / skipped counts and items
+
+    def _cover(self, task: str, outcome: str, item: str) -> None:
+        with self._lock:
+            c = self.coverage.setdefault(task, {"ok": 0, "failed": 0, "skipped": 0, "failed_items": [], "skipped_items": []})
+            c[outcome] += 1
+            if outcome != "ok":
+                c[f"{outcome}_items"].append(item or task)
 
     def _throttle(self) -> None:
         """Space call starts evenly to respect a provider's requests-per-minute limit."""
@@ -127,8 +163,12 @@ class LLMClient:
 
     def _key(self, task: str, system: str, user: str, schema_name: str) -> str:
         h = hashlib.sha256()
-        for part in (self.cfg.provider, self.cfg.model, str(self.cfg.temperature), self.cfg.effort, self.prompt_set,
-                     task, schema_name, system, user):
+        parts = [self.cfg.provider, self.cfg.model, str(self.cfg.temperature), self.cfg.effort, self.prompt_set,
+                 task, schema_name, system, user]
+        tag = endpoint_tag(self.cfg)
+        if tag:                                   # absent for legacy endpoints -> identical keys to before
+            parts.append("endpoint=" + tag)
+        for part in parts:
             h.update(part.encode())
             h.update(b"\x00")
         return h.hexdigest()[:24]
@@ -138,6 +178,7 @@ class LLMClient:
             return
         d = self.raw_dir / task
         d.mkdir(parents=True, exist_ok=True)
+        payload = {**payload, "error": scrub(payload["error"])} if payload.get("error") else payload
         (d / f"{payload.get('item', key)}__{key}.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False))
 
     def structured(self, task: str, system: str, user: str, schema: Type[T], item: str = "") -> LLMResult:
@@ -149,18 +190,30 @@ class LLMClient:
             schema.__name__ + ":" + hashlib.sha256(json.dumps(schema.model_json_schema(), sort_keys=True).encode()).hexdigest()[:12]
         key = self._key(task, system, user, schema_tag)
         cache_file = self.cache_dir / f"{key}.json"
-        if cache_file.exists():
-            cached = json.loads(cache_file.read_text())
+        tag = endpoint_tag(self.cfg)
+        cached = json.loads(cache_file.read_text()) if cache_file.exists() else None
+        if cached is not None and (cached.get("provider", self.cfg.provider) != self.cfg.provider or
+                                   cached.get("model", self.cfg.model) != self.cfg.model or
+                                   cached.get("endpoint", "") != tag):
+            cached = None                         # recorded for another provider/model/endpoint: never reuse
+        if cached is not None:
             try:
                 parsed = schema.model_validate(extract_json(cached["raw_text"]))
                 with self._lock:
                     self.cache_hits += 1
                 self._write_raw(task, key, {**cached, "item": item or task, "served_from_cache": True})
+                self._cover(task, "ok", item)
                 return LLMResult(task=task, ok=True, parsed=parsed, raw_text=cached["raw_text"], cached=True,
                                  provider=self.cfg.provider, model=self.cfg.model, usage=cached.get("usage", {}))
             except Exception:
                 cache_file.unlink(missing_ok=True)
 
+        if self.quota_exhausted:
+            with self._lock:
+                self.skipped += 1
+            self._cover(task, "skipped", item)
+            return LLMResult(task=task, ok=False, error=f"not sent: model quota exhausted earlier in this run "
+                             f"({self.quota_exhausted[:160]})", provider=self.cfg.provider, model=self.cfg.model)
         if self.max_new_calls is not None:
             with self._lock:
                 if self.new_calls_started >= self.max_new_calls:
@@ -181,8 +234,16 @@ class LLMClient:
             try:
                 raw, usage = self.provider.complete(system, messages_user, json_schema, schema.__name__)
             except ProviderError as e:
-                last_err = str(e)
+                last_err = scrub(str(e))
                 log.warning("task=%s item=%s attempt=%d provider error: %s", task, item, attempt, last_err[:200])
+                if getattr(e, "kind", "") == "quota":
+                    with self._lock:
+                        self.quota_streak += 1
+                        if self.quota_streak >= QUOTA_STOP and not self.quota_exhausted:
+                            self.quota_exhausted = last_err[:300]
+                            log.warning("model quota exhausted (%d in a row): no more calls to %s in this run",
+                                        self.quota_streak, self.label())
+                    break
                 if not e.retryable or attempt > self.cfg.max_retries:
                     break
                 time.sleep(e.wait or min(2 ** attempt, 30))
@@ -202,18 +263,21 @@ class LLMClient:
             latency = time.time() - t0
             with self._lock:
                 self.calls += 1
+                self.quota_streak = 0
                 for k in self.usage_total:
                     self.usage_total[k] += int(usage.get(k, 0) or 0)
             rec = {"task": task, "item": item or task, "provider": self.cfg.provider, "model": self.cfg.model,
-                   "prompt_set": self.prompt_set, "attempts": attempt, "latency_s": round(latency, 2), "usage": usage,
+                   "endpoint": tag, "prompt_set": self.prompt_set, "attempts": attempt, "latency_s": round(latency, 2), "usage": usage,
                    "raw_text": raw}
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(json.dumps(rec, ensure_ascii=False))
             self._write_raw(task, key, rec)
+            self._cover(task, "ok", item)
             return LLMResult(task=task, ok=True, parsed=parsed, raw_text=raw, attempts=attempt, latency=latency,
                              usage=usage, provider=self.cfg.provider, model=self.cfg.model)
         with self._lock:
             self.failures += 1
+        self._cover(task, "failed", item)
         self._write_raw(task, key + "_failed", {"task": task, "item": f"{item or task}_failed", "provider": self.cfg.provider,
                                                  "model": self.cfg.model, "raw_text": raw, "error": last_err})
         return LLMResult(task=task, ok=False, raw_text=raw, error=last_err, attempts=attempts,
@@ -221,4 +285,5 @@ class LLMClient:
 
     def stats(self) -> Dict[str, Any]:
         return {"engine": self.label(), "calls": self.calls, "cache_hits": self.cache_hits, "failures": self.failures,
+                "skipped_after_quota": self.skipped, "quota_exhausted": bool(self.quota_exhausted),
                 **self.usage_total}

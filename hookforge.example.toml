@@ -4,7 +4,7 @@ spoiler_mode = "balanced"      # conservative | balanced | aggressive
 max_judge = 40                 # candidates sent to the model judge
 
 [model]
-provider = "none"              # none | anthropic | openai_compat
+provider = "none"              # none | anthropic | openai_compat | a preset: gemini, groq, openrouter, ollama
 model = ""                     # e.g. "claude-opus-5-5" | "gemini-2.5-flash" | "llama-3.3-70b-versatile"
 base_url = ""                  # openai_compat only, e.g. https://generativelanguage.googleapis.com/v1beta/openai
 api_key_env = ""               # default: ANTHROPIC_API_KEY / OPENAI_API_KEY
@@ -12,3 +12,9 @@ structured = "json_schema"     # json_schema | json_object | prompt  (auto-degra
 max_tokens = 8000
 concurrency = 4
 effort = ""                    # anthropic only: low | medium | high
+auth_header = "Authorization"  # openai_compat: header carrying the key (e.g. "x-api-key")
+auth_scheme = "Bearer"         # prefix before the key ("" = bare key)
+token_param = "max_tokens"     # output-limit field (e.g. "max_completion_tokens")
+# provider_module = "my_adapter"  # module that registers a custom provider (see hookforge/llm/provider_template.py)
+# The app's Model & API section saves its own choice in private/model_settings.json (no keys);
+# setting HOOKFORGE_PROVIDER in the environment overrides it.

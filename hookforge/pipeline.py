@@ -263,6 +263,10 @@ def run_pipeline(source, settings: Optional[Settings] = None, run_name: str = ""
                               "by_origin": {"rules": sum(c.origin == "rules" for c in cands),
                                             "llm": sum(c.origin.startswith("llm") for c in cands)}}
         manifest["llm"] = client.stats()
+        manifest["counts"]["by_judge"] = {"model": sum(1 for c in valid if c.judged_by != "rules"),
+                                          "rules": sum(1 for c in valid if c.judged_by == "rules")}
+        manifest["model_coverage"] = model_coverage(client, len(series.episodes))
+        manifest["model_status"] = model_status(client, manifest["model_coverage"])
         if client.enabled and client.calls == 0 and client.cache_hits == 0:
             # every model call failed: say so instead of labelling rule output as model output
             manifest["errors"].append(f"all {client.failures} model calls to {client.label()} failed; "
@@ -270,6 +274,12 @@ def run_pipeline(source, settings: Optional[Settings] = None, run_name: str = ""
             manifest["engine"] = f"rules (model {client.label()} failed)"
         elif client.enabled and client.failures:
             manifest["errors"].append(f"{client.failures} model calls failed and fell back to rules for those items")
+        if client.enabled and client.quota_exhausted:
+            # never imply the whole run got AI analysis; the model was not switched
+            manifest["errors"].append(f"model quota exhausted: {client.skipped} later model steps were not sent and used "
+                                      f"rules only. The model was not switched; choose another model and rerun if needed.")
+            if client.calls or client.cache_hits:
+                manifest["engine"] = f"{client.label()} + rules (quota exhausted, partial)"
         manifest["llm_proposals"] = proposals_log
         manifest["status"] = "complete"
         manifest["seconds"] = round(time.time() - t0, 1)
@@ -286,6 +296,42 @@ def run_pipeline(source, settings: Optional[Settings] = None, run_name: str = ""
     finally:
         logging.getLogger("hookforge").removeHandler(handler)
         handler.close()
+
+
+STAGE_NAMES = {"episode_analysis": "Episode analysis", "series_synthesis": "Series story bible",
+               "zero_context": "First-time-viewer test", "editorial_judge": "Editorial judge",
+               "creative_brief": "Creative brief"}
+
+
+def model_coverage(client: LLMClient, n_episodes: int) -> Dict:
+    """Which steps were analysed by the model, which used rules only, per stage (labelling only)."""
+    out = {}
+    for task, c in client.coverage.items():
+        out[task] = {"stage": STAGE_NAMES.get(task, task), "model": c["ok"], "failed": c["failed"],
+                     "not_sent_quota": c["skipped"], "rules_only_items": c["failed_items"] + c["skipped_items"]}
+    ea = client.coverage.get("episode_analysis")
+    if ea:
+        out["episodes"] = {"total": n_episodes, "model_analysed": ea["ok"],
+                           "rules_only": ea["failed"] + ea["skipped"]}
+    return out
+
+
+def model_status(client: LLMClient, coverage: Dict) -> Dict:
+    """complete | partial | quota_exhausted | all_failed | rules_only — never 'complete' unless every step used the model."""
+    if not client.enabled:
+        return {"state": "rules_only", "message": "No model configured: every result comes from the rule engine."}
+    ok, failed = client.calls + client.cache_hits, client.failures
+    base = {"provider": client.cfg.provider, "model": client.cfg.model, "model_steps": ok, "failed_steps": failed,
+            "not_sent_after_quota": client.skipped}
+    if client.quota_exhausted:
+        return {**base, "state": "quota_exhausted", "detail": client.quota_exhausted,
+                "message": f"{client.label()} ran out of quota after {ok} model steps. {failed + client.skipped} steps "
+                           f"used rules only. The model was not switched."}
+    if ok == 0 and failed:
+        return {**base, "state": "all_failed", "message": f"Every call to {client.label()} failed; rules only."}
+    if failed:
+        return {**base, "state": "partial", "message": f"{failed} of {ok + failed} model steps failed and used rules only."}
+    return {**base, "state": "complete", "message": f"Every step was analysed by {client.label()}."}
 
 
 def cut_key(c: PromoCandidate) -> str:
@@ -571,6 +617,9 @@ def markdown(r: Run, top: int = 25) -> str:
     L_ = [f"# HookForge promos — {r.series.title}", "",
           f"Run `{r.run_id}` · engine `{r.client.label()}` · {len(r.series.episodes)} episodes · "
           f"{len(r.candidates)} candidates, {len(r.rows)} valid · spoiler mode {r.manifest.get('effective_spoiler_mode')}", "",
+          *([f"> **Model coverage: {ms['state'].replace('_', ' ')}.** {ms['message']} Promos marked rule-only were not "
+             f"judged by the model.", ""] if (ms := r.manifest.get("model_status") or {}).get("state") in
+            ("partial", "quota_exhausted", "all_failed") else []),
           "## Post these first (diversified slate, in posting order)" + (" — after editor decisions" if decision_map(r) else ""), ""]
     for p in r.plan:
         c, f = by[p["candidate_id"]]

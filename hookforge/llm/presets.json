@@ -1,0 +1,101 @@
+{
+  "verified": "2026-11-20",
+  "verified_from": "Official provider documentation: Google AI Studio pricing + models pages, Groq models + structured-outputs pages, OpenRouter limits + FAQ pages, Ollama OpenAI-compatibility page and library.",
+  "disclaimer": "Availability, free tiers, quotas and rate limits are set by each provider and change over time. 'Free tier' means the provider offered a free tier for that model when checked; it is not a guarantee.",
+  "order": ["gemini", "anthropic", "groq", "openrouter", "ollama", "custom", "none"],
+  "providers": {
+    "gemini": {
+      "label": "Gemini (Google AI Studio)",
+      "provider": "openai_compat",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "api_key_env": "GEMINI_API_KEY",
+      "structured": "json_schema",
+      "rpm": 14,
+      "default_model": "gemini-3.5-flash-lite",
+      "note": "Free tier offered by Google for the models marked free. On the free tier Google may use prompts to improve its products: do not send confidential scripts on the free tier without permission.",
+      "models": [
+        {"id": "gemini-3.5-flash-lite", "tier": "free", "note": "Stable. Used for HookForge's submitted runs."},
+        {"id": "gemini-3.6-flash", "tier": "free", "note": "Stable. Answered slowly on the free tier in our Nov 2026 test."},
+        {"id": "gemini-3.8-flash", "tier": "free", "note": "Stable. Answered slowly on the free tier in our Nov 2026 test."},
+        {"id": "gemini-4-hydrogen", "tier": "free", "note": "Free tier listed; Google does not label it stable or preview."},
+        {"id": "gemini-4-carbon", "tier": "paid", "note": "Not available on the free tier."}
+      ]
+    },
+    "anthropic": {
+      "label": "Anthropic (Claude)",
+      "provider": "anthropic",
+      "base_url": "",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "structured": "json_schema",
+      "default_model": "claude-sonnet-5-5",
+      "note": "Paid API. No free tier.",
+      "models": [
+        {"id": "claude-opus-5-5", "tier": "paid", "note": "Most capable."},
+        {"id": "claude-sonnet-5-5", "tier": "paid", "note": "Balanced speed and quality."},
+        {"id": "claude-haiku-5-5", "tier": "paid", "note": "Fastest, lowest cost."}
+      ]
+    },
+    "groq": {
+      "label": "Groq",
+      "provider": "openai_compat",
+      "base_url": "https://api.groq.com/openai/v1",
+      "api_key_env": "GROQ_API_KEY",
+      "structured": "json_schema",
+      "default_model": "openai/gpt-oss-120b",
+      "note": "Groq lists a free plan, but its current free-plan limits could not be verified from the docs. Check your plan.",
+      "models": [
+        {"id": "openai/gpt-oss-120b", "tier": "plan", "note": "Production model. Supports JSON-schema output."},
+        {"id": "openai/gpt-oss-20b", "tier": "plan", "note": "Production model. Supports JSON-schema output."},
+        {"id": "llama-3.3-70b-versatile", "tier": "plan", "note": "Production model. JSON mode only.", "structured": "json_object"},
+        {"id": "llama-3.1-8b-instant", "tier": "plan", "note": "Production model. JSON mode only.", "structured": "json_object"}
+      ]
+    },
+    "openrouter": {
+      "label": "OpenRouter",
+      "provider": "openai_compat",
+      "base_url": "https://openrouter.ai/api/v1",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "structured": "json_schema",
+      "default_model": "openrouter/free",
+      "note": "Free variants have model IDs ending in ':free' and are limited (about 20 requests/minute, 50/day; more after buying credits). Specific free models could not be verified, so enter one as a custom model ID.",
+      "models": [
+        {"id": "openrouter/free", "tier": "free", "note": "Router that picks any available free model, so results can vary between runs."}
+      ]
+    },
+    "ollama": {
+      "label": "Ollama (on this computer)",
+      "provider": "openai_compat",
+      "base_url": "http://localhost:11434/v1",
+      "api_key_env": "",
+      "structured": "json_object",
+      "default_model": "llama3.2",
+      "editable": ["base_url"],
+      "note": "Runs locally: no key, no provider quota. Pull a model first, e.g. 'ollama pull llama3.2'. JSON mode is used (JSON-schema support not verified).",
+      "models": [
+        {"id": "llama3.2", "tier": "local", "note": "Small (1B/3B)."},
+        {"id": "qwen3", "tier": "local", "note": "Sizes from 0.6B upward."},
+        {"id": "gemma3", "tier": "local", "note": "Runs on a single GPU."}
+      ]
+    },
+    "custom": {
+      "label": "Custom OpenAI-compatible endpoint",
+      "provider": "openai_compat",
+      "base_url": "",
+      "api_key_env": "",
+      "structured": "json_schema",
+      "default_model": "",
+      "editable": ["base_url", "label", "auth_header", "auth_scheme", "token_param", "structured"],
+      "note": "Any /chat/completions API, for example an endpoint provided by Kuku. Its key is only ever sent to this endpoint's host.",
+      "models": []
+    },
+    "none": {
+      "label": "Rules only (no model)",
+      "provider": "none",
+      "base_url": "",
+      "api_key_env": "",
+      "default_model": "",
+      "note": "No model calls. Every result comes from HookForge's rule engine.",
+      "models": []
+    }
+  }
+}

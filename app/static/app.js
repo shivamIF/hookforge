@@ -95,6 +95,7 @@ async function vHome() {
     ${ov ? `<section class="panel current"><div><div class="eyebrow">Open project</div><div class="t">${esc(ov.title)}</div>
       <div class="kpi" style="margin-top:10px"><div><b>${ov.episodes.length}</b><span>episodes</span></div><div><b>${ov.manifest.input?.events ?? '–'}</b><span>timestamped events</span></div>
       <div><b>${ov.manifest.counts?.valid ?? '–'}</b><span>validated promos</span></div><div><b class="mono" style="font-size:15px">${esc(engineName(ov.manifest.engine))}</b><span>analysis engine</span></div></div></div>
+      ${coverageNote(ov.manifest)}
       <div class="btn-row"><button class="primary" onclick="location.hash='#/discover'">Discover promos →</button><button onclick="location.hash='#/world'">Story World</button></div></section>` : ''}
     <div class="eyebrow" style="margin:6px 0 10px">Start a project</div>
     <div class="start">
@@ -113,12 +114,7 @@ async function vHome() {
         projects ? `<div class="projlist">${projects}</div>` : '<p class="small muted">No saved projects yet.</p>'}</section>
     </div>
     <section class="panel" id="jobPanel" style="margin-top:14px;display:none"></section>
-    <details class="more"><summary>Advanced — analysis engine</summary><div class="in">
-      <p class="small muted">Default engine: <b>${esc(m.provider === 'none' || !m.provider ? 'rules only (no model configured)' : m.provider + ': ' + m.model)}</b>.
-        API keys are read from the server environment only — never typed here. Key present: <b>${m.api_key_present ? 'yes' : 'no'}</b>.</p>
-      <div class="row"><div class="field" style="flex:1"><label>Provider</label><select id="prov"><option value="">configured default</option><option value="none">none — rule engine only</option><option value="anthropic">anthropic</option><option value="openai_compat">openai_compat (OpenAI, Gemini, Groq, OpenRouter…)</option></select></div>
-        <div class="field" style="flex:1"><label>Model id</label><input id="model" placeholder="${esc(m.model || 'e.g. claude-opus-5-5')}"></div>
-        <div class="field" style="flex:1"><label>Base URL (openai_compat)</label><input id="base" placeholder="${esc(m.base_url || 'https://…/v1')}"></div></div></div></details>`;
+    ${pub ? '' : `<details class="more" id="advDetails"><summary>Advanced settings</summary><div class="in"><div id="modelApi" class="mapi"><span class="small dim">Loading model settings…</span></div></div></details>`}`;
   const drop = $('#drop'), inp = $('#files');
   const show = () => { $('#fileList').innerHTML = PICKED.map(f => `${esc(f.name)} · ${(f.size / 1024).toFixed(0)} KB`).join('<br>'); $('#goUp').disabled = !PICKED.length; };
   drop.onclick = () => inp.click();
@@ -127,7 +123,7 @@ async function vHome() {
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); PICKED = [...e.dataTransfer.files].filter(f => /\.(zip|txt)$/i.test(f.name)); show(); if (!PICKED.length) toast('Only .zip or .txt files are accepted.'); };
   show();
-  const common = () => ({provider: $('#prov').value, model: $('#model').value, base_url: $('#base').value, spoiler_mode: $('#spoilerMode').value});
+  const common = () => ({spoiler_mode: $('#spoilerMode').value});   // the model comes from Advanced settings → Model & API
   const launch = async fn => { try { await fn(); jobView(); } catch (e) { toast(e.message); } };
   $('#goUp').onclick = () => launch(async () => {
     const fd = new FormData(); PICKED.forEach(f => fd.append('files', f)); Object.entries(common()).forEach(([k, x]) => fd.append(k, x)); fd.append('title', $('#ptitle').value);
@@ -136,6 +132,7 @@ async function vHome() {
   $('#goSample').onclick = () => launch(() => api('/api/run', {method: 'POST', body: JSON.stringify({source: 'sample', ...common()})}));
   if ($('#goPath')) $('#goPath').onclick = () => launch(() => api('/api/run', {method: 'POST', body: JSON.stringify({source: 'path', path: $('#path').value, title: $('#ptitle').value, ...common()})}));
   if (s.job && (s.job.status === 'running' || s.job.status === 'failed')) jobView();
+  if (!pub) modelSection();
 }
 async function jobView() {
   const el = $('#jobPanel'); if (!el) return;
@@ -155,11 +152,97 @@ async function jobView() {
       <div class="kpi"><div><b>${r.parsing.episodes_parsed}</b><span>episodes read</span></div><div><b>${ov.manifest.input?.events ?? '–'}</b><span>timestamped events</span></div>
         <div><b>${r.candidates.valid}</b><span>promos passed every check</span></div><div><b>${q.issues.length}</b><span>parse warnings / errors</span></div></div>
       ${q.issues.length ? `<p class="small" style="color:var(--warn)">Some lines could not be read cleanly — see Review &amp; Plan → run report.</p>` : ''}
+      ${coverageNote(ov.manifest, true)}
       <div class="btn-row" style="margin-top:14px"><button class="primary" onclick="location.hash='#/discover'">Discover promos →</button><button onclick="location.hash='#/world'">Story World</button></div>`;
     return;
   }
   el.innerHTML = `<h3>Analysing — ${esc(j.message || '')}</h3><div class="prog"><i style="width:${pct(p)}%"></i></div><div class="stepper">${steps}</div>`;
   if (j.status === 'running') setTimeout(jobView, 900);
+}
+
+/* ---------------------------------------------------------------- model coverage (never imply a partial run was fully AI-analysed) */
+function coverageNote(man, actions = false) {
+  const ms = man?.model_status, cov = man?.model_coverage || {}, by = man?.counts?.by_judge;
+  if (!ms || !['partial', 'quota_exhausted', 'all_failed'].includes(ms.state)) return '';
+  const ep = cov.episodes, rulesEps = (cov.episode_analysis?.rules_only_items || []).map(x => x.replace(/^ep0*/, 'Ep '));
+  const notSent = ms.not_sent_after_quota || 0, failed = ms.failed_steps || 0;
+  const title = {quota_exhausted: 'Model quota ran out during this run', partial: 'Some steps were not analysed by the model', all_failed: 'No step was analysed by the model'}[ms.state];
+  return `<div class="cov"><div class="cov-h">⚠ ${title}</div>
+    <div class="cov-g">
+      <div><b>${ms.model_steps ?? 0}</b><span>AI-analysed steps</span></div>
+      <div><b>${failed}</b><span>failed → rules-only fallback</span></div>
+      <div><b>${notSent}</b><span>not sent after quota → rules only</span></div>
+      ${by ? `<div><b>${by.model} / ${by.rules}</b><span>promos model-judged / rule-only</span></div>` : ''}</div>
+    ${ep ? `<p class="small">Episodes analysed by the model: <b>${ep.model_analysed} of ${ep.total}</b>${rulesEps.length ? ` · rules only: ${esc(rulesEps.slice(0, 12).join(', '))}${rulesEps.length > 12 ? ` and ${rulesEps.length - 12} more` : ''}` : ''}.</p>` : ''}
+    <p class="small muted">${esc(ms.message || '')} Analysis is incomplete for the rules-only steps; each promo is labelled “model-judged” or “rule-only”.</p>
+    ${actions && ms.state === 'quota_exhausted' ? `<div class="btn-row"><button class="primary" onclick="openModelSettings()">Change model and rerun…</button><button onclick="this.closest('.cov').querySelector('.btn-row').remove()">Keep these results</button></div>` : ''}</div>`;
+}
+function openModelSettings() { const d = $('#advDetails'); if (d) { d.open = true; d.scrollIntoView({behavior: 'smooth', block: 'start'}); } }
+
+/* ---------------------------------------------------------------- Model & API (Home → Advanced settings) */
+const TIER = {free: ['ok', 'free tier'], paid: ['warn', 'paid'], local: ['info', 'on this computer'], plan: ['', 'depends on plan']};
+const KEYSRC = {session: 'held in server memory until the server restarts', remembered: 'remembered on this computer (owner-only file)', environment: 'from an environment variable'};
+let MODEL = null;
+const provLabel = id => { const P = MODEL.providers[id]; return id === 'custom' && P?.saved?.label ? `${P.saved.label} (custom endpoint)` : (P?.label || id); };
+async function modelSection() {
+  const el = $('#modelApi'); if (!el) return;
+  try { MODEL = await api('/api/model'); } catch (e) { el.innerHTML = `<p class="small muted">Model settings unavailable: ${esc(e.message)}</p>`; return; }
+  renderModel(MODEL.active || MODEL.next_run.profile || 'none');
+}
+function nextRunText(M) {
+  const n = M.next_run, P = M.providers[n.profile];
+  if (!n.provider || n.provider === 'none') return 'Rules only — no model calls';
+  const key = n.key_configured ? `key ✓ ${KEYSRC[n.key_source] || ''}` : n.key_other_host ? '<span class="warnt">saved key is for another endpoint — not sent</span>'
+    : (P && !P.key.needed ? 'no key needed' : 'no key configured');
+  return `${esc(P ? provLabel(n.profile) : n.provider)} · <span class="mono">${esc(n.model)}</span>${n.endpoint_host ? ` · ${esc(n.endpoint_host)}` : ''} · ${key}`;
+}
+function renderModel(pid) {
+  const M = MODEL, P = M.providers[pid], el = $('#modelApi'), lock = !!M.locked, sv = P.saved, ed = new Set(P.editable);
+  const listed = P.models.some(m => m.id === sv.model);
+  const opts = P.models.map(m => `<option value="${esc(m.id)}" ${m.id === sv.model ? 'selected' : ''}>${esc(m.id)} — ${(TIER[m.tier] || ['', m.tier])[1]}</option>`).join('')
+    + (pid === 'none' ? '' : `<option value="__custom" ${!listed ? 'selected' : ''}>Custom model ID…</option>`);
+  const k = P.key, keyRow = !k.needed && pid !== 'custom' ? '' : `
+    <div class="field"><label>API key</label><div class="row" style="gap:8px;align-items:center">
+      <input id="mKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="${k.configured ? '•••••••• configured — type to replace' : 'Paste the key for this provider'}" ${lock ? 'disabled' : ''} style="flex:1">
+      ${k.configured && k.source !== 'environment' ? `<button type="button" id="mKeyClear" ${lock ? 'disabled' : ''}>Clear key</button>` : ''}</div>
+      <label class="chk"><input type="checkbox" id="mRemember" ${k.source === 'remembered' ? 'checked' : ''} ${lock ? 'disabled' : ''}> Remember on this computer <span class="dim">(saved to an owner-only file in private/; otherwise the key is held in the server's memory until the server restarts — never in the browser)</span></label>
+      <div class="small ${k.configured && !k.host_ok ? 'warnt' : 'muted'}">${k.configured ? (k.host_ok ? `Key ✓ ${KEYSRC[k.source]} · only ever sent to <span class="mono">${esc(k.host)}</span>` : `The saved key belongs to a different endpoint, so it will not be sent to <span class="mono">${esc(k.host)}</span>. Enter the key for this endpoint.`) : (k.host ? `No key configured. It will only be sent to <span class="mono">${esc(k.host)}</span>.` : 'Set the endpoint first; the key is bound to its host.')}</div></div>`;
+  const mNote = P.models.find(m => m.id === sv.model)?.note || '';
+  el.innerHTML = `
+    <div class="mapi-h"><h3>Model &amp; API</h3><div class="small">Next run: <b>${nextRunText(M)}</b></div></div>
+    ${lock ? `<div class="risk medium small">${esc(M.locked)}</div>` : ''}
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <div class="field" style="flex:1;min-width:min(200px,100%)"><label>Provider</label><select id="mProv" ${lock ? 'disabled' : ''}>${M.order.map(id => `<option value="${id}" ${id === pid ? 'selected' : ''}>${esc(provLabel(id))}${M.providers[id].key.configured ? ' · key ✓' : ''}</option>`).join('')}</select></div>
+      ${pid === 'none' ? '' : `<div class="field" style="flex:1;min-width:min(220px,100%)"><label>Model</label><select id="mModel" ${lock ? 'disabled' : ''}>${opts}</select>
+        <input id="mModelCustom" placeholder="Exact model ID from the provider" value="${listed ? '' : esc(sv.model)}" style="margin-top:6px;${listed ? 'display:none' : ''}" ${lock ? 'disabled' : ''}></div>`}</div>
+    ${pid === 'none' ? '' : ed.has('base_url') ? `<div class="field"><label>Endpoint URL</label><input id="mBase" value="${esc(sv.base_url)}" placeholder="https://…/v1 (OpenAI-compatible /chat/completions)" ${lock ? 'disabled' : ''}></div>`
+      : `<div class="small muted">Endpoint: <span class="mono">${esc(k.host || 'provider default')}</span></div>`}
+    ${ed.has('auth_header') ? `<details class="more"><summary>Endpoint options</summary><div class="in"><div class="row" style="gap:10px;flex-wrap:wrap">
+      <div class="field" style="flex:1"><label>Name</label><input id="mLabel" value="${esc(sv.label)}" placeholder="e.g. Kuku API"></div>
+      <div class="field" style="flex:1"><label>Auth header</label><input id="mAuthH" value="${esc(sv.auth_header || 'Authorization')}"></div>
+      <div class="field" style="flex:1"><label>Auth scheme</label><input id="mAuthS" value="${esc(sv.auth_scheme ?? 'Bearer')}" placeholder="Bearer, or empty"></div>
+      <div class="field" style="flex:1"><label>Token-limit field</label><input id="mTok" value="${esc(sv.token_param || 'max_tokens')}"></div>
+      <div class="field" style="flex:1"><label>Structured output</label><select id="mStruct">${['json_schema', 'json_object', 'prompt'].map(x => `<option ${x === (sv.structured || 'json_schema') ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div></div></details>` : ''}
+    ${keyRow}
+    <p class="small muted">${esc(P.note)}${mNote ? ' ' + esc(mNote) : ''}</p>
+    <p class="small dim">${esc(M.disclaimer)} Presets checked ${esc(M.verified)}.</p>
+    <div class="btn-row"><button class="primary" id="mSave" ${lock ? 'disabled' : ''}>Save for next run</button><span class="small dim">Applies to the next analysis. Saved projects open without any model calls.</span></div>`;
+  if (lock) return;
+  $('#mProv').onchange = e => renderModel(e.target.value);
+  if ($('#mModel')) $('#mModel').onchange = e => { $('#mModelCustom').style.display = e.target.value === '__custom' ? '' : 'none'; };
+  if ($('#mKeyClear')) $('#mKeyClear').onclick = async () => { MODEL = await api(`/api/model/key/${pid}`, {method: 'DELETE'}); renderModel(pid); toast('Key cleared.'); };
+  $('#mSave').onclick = async () => {
+    const v = id => $(id) ? $(id).value.trim() : '';
+    const body = {profile: pid, model: v('#mModel') === '__custom' ? v('#mModelCustom') : v('#mModel'), base_url: v('#mBase'), label: v('#mLabel'),
+      auth_header: v('#mAuthH'), structured: v('#mStruct'), remember: !!($('#mRemember') && $('#mRemember').checked), activate: true};
+    if ($('#mAuthS')) body.auth_scheme = $('#mAuthS').value.trim();
+    if ($('#mTok')) body.token_param = $('#mTok').value.trim();
+    const key = $('#mKey') ? $('#mKey').value : '';
+    if (key.trim()) body.api_key = key;
+    if ($('#mKey')) $('#mKey').value = '';                     // the key never stays in the page
+    try { MODEL = await api('/api/model', {method: 'POST', body: JSON.stringify(body)}); renderModel(pid); toast('Saved. Next run: ' + nextRunText(MODEL).replace(/<[^>]+>/g, '')); }
+    catch (e) { toast(e.message); }
+  };
 }
 
 /* ---------------------------------------------------------------- Discover */

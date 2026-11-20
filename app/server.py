@@ -9,21 +9,27 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import tempfile
 import threading
 import traceback
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from urllib.parse import urlparse
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from hookforge.config import ROOT, load_settings
 from hookforge.feedback import REASONS, FeedbackStore, preferences
 from hookforge.ingest.parser import fmt_ts
 from hookforge.intel.llm_stages import event_line
+from hookforge.config import ModelConfig
+from hookforge.llm import keystore
 from hookforge.pipeline import Run, cand_dict, csv_text, decision_map, load_run, markdown, project_feedback, rerank, run_pipeline, search_brief
 
 PUBLIC = os.environ.get("HOOKFORGE_PUBLIC_DEMO") == "1"
@@ -33,10 +39,21 @@ STATIC = Path(__file__).resolve().parent / "static"
 app = FastAPI(title="HookForge", version="0.1.0")
 STATE: Dict = {"run": None, "job": None}
 LOCK = threading.Lock()
+keystore.install_log_redaction()             # no API key value can reach a log line
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(request: Request, exc: RequestValidationError):
+    # FastAPI echoes submitted values in 422 errors; drop them so a key can never come back in a response
+    errs = [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in exc.errors()]
+    return JSONResponse({"detail": errs}, status_code=422)
 
 
 def settings_for(overrides: Optional[dict] = None):
-    s = load_settings(overrides or {})
+    overrides = dict(overrides or {})
+    if PUBLIC:                                # the public demo never takes a provider/model/endpoint from a request
+        overrides = {k: v for k, v in overrides.items() if not k.startswith("model.")}
+    s = load_settings(overrides)
     if PUBLIC:
         tmp = Path(tempfile.gettempdir()) / "hookforge_public"
         s.runs_dir, s.cache_dir, s.feedback_file = tmp / "runs", tmp / "cache", tmp / "feedback.json"
@@ -109,9 +126,10 @@ def _start(source, overrides, name, title=None):
             r = run_pipeline(source, settings_for(overrides), run_name=name, progress=prog, title=title)
             with LOCK:
                 STATE["run"] = r
-            STATE["job"] = {"status": "done", "message": f"Run {r.run_id} complete", "progress": 1.0, "run_id": r.run_id}
+            STATE["job"] = {"status": "done", "message": f"Run {r.run_id} complete", "progress": 1.0, "run_id": r.run_id,
+                            "model_status": r.manifest.get("model_status")}
         except Exception as e:
-            STATE["job"] = {"status": "failed", "message": f"{type(e).__name__}: {e}", "progress": 1.0}
+            STATE["job"] = {"status": "failed", "message": keystore.scrub(f"{type(e).__name__}: {e}"), "progress": 1.0}
     if STATE["job"] and STATE["job"].get("status") == "running":
         raise HTTPException(409, "A run is already in progress.")
     STATE["job"] = {"status": "running", "message": "Starting", "progress": 0.0}
@@ -154,6 +172,141 @@ async def upload(files: List[UploadFile] = File(...), provider: str = Form(""), 
             raise HTTPException(413, "File too large.")
         payload.append((f.filename, data))
     return _start(payload, _overrides(provider, model, base_url, spoiler_mode), "upload", title or None)
+
+
+# ------------------------------------------------------------------ model & API settings (local user only)
+
+def local_only(request: Request) -> None:
+    """Model settings and keys are for the person at this computer: never the public demo, never
+    another machine, never a request made by some other website open in the browser."""
+    if PUBLIC:
+        raise HTTPException(403, "Model settings are not available in the public demo.")
+    host = request.client.host if request.client else ""
+    if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(403, "Model settings can only be changed from this computer.")
+    origin = request.headers.get("origin")
+    if origin and urlparse(origin).netloc != request.headers.get("host", ""):
+        raise HTTPException(403, "Cross-site request refused.")
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        raise HTTPException(403, "Cross-site request refused.")
+    if request.method in ("POST", "PUT") and "application/json" not in request.headers.get("content-type", ""):
+        raise HTTPException(415, "JSON body required.")
+
+
+def _locked() -> str:
+    if os.environ.get("HOOKFORGE_PROVIDER"):
+        return "Set by the server environment (HOOKFORGE_PROVIDER). Restart without it to choose here."
+    return ""
+
+
+def _key_status(pid: str, saved: Dict) -> Dict:
+    cfg = keystore.profile_config(pid, saved["profiles"].get(pid))
+    m = ModelConfig(**{k: v for k, v in cfg.items() if k in ModelConfig.__dataclass_fields__})
+    _, host, source = keystore.resolve_key(m)
+    needed = bool(cfg.get("api_key_env")) or pid == "custom"
+    return {"needed": needed and cfg["provider"] != "none", "configured": bool(source), "source": source,
+            "host": cfg["key_host"], "host_ok": (not source) or host == cfg["key_host"]}
+
+
+def model_view() -> Dict:
+    pre = keystore.presets()
+    saved = keystore.load_profiles()
+    nxt = settings_for().model
+    _, _, src = keystore.resolve_key(nxt) if nxt.enabled else (None, "", "")
+    url = nxt.base_url or {"anthropic": "https://api.anthropic.com", "openai_compat": "https://api.openai.com/v1"}.get(nxt.provider, "")
+    sendable = bool(nxt.enabled and nxt.key_for(url))         # what the next run will really send
+    provs = {}
+    for pid, p in pre["providers"].items():
+        cfg = keystore.profile_config(pid, saved["profiles"].get(pid))
+        provs[pid] = {"label": p["label"], "note": p.get("note", ""), "models": p.get("models", []),
+                      "editable": p.get("editable", []), "default_model": p.get("default_model", ""),
+                      "saved": {k: cfg.get(k, "") for k in ("model", "base_url", "auth_header", "auth_scheme",
+                                                             "token_param", "structured")} | {"label": saved["profiles"].get(pid, {}).get("label", "")},
+                      "key": _key_status(pid, saved)}
+    return {"locked": _locked(), "active": saved.get("active", ""), "order": pre["order"], "providers": provs,
+            "disclaimer": pre["disclaimer"], "verified": pre["verified"],
+            "next_run": {"provider": nxt.provider, "profile": nxt.profile, "model": nxt.model,
+                         "endpoint_host": keystore.host_of(nxt.base_url, nxt.provider) if nxt.enabled else "",
+                         "key_configured": sendable, "key_source": src if sendable else "",
+                         "key_other_host": bool(src) and not sendable}}
+
+
+class ModelReq(BaseModel):
+    profile: str
+    model: str = ""
+    base_url: str = ""
+    label: str = ""
+    auth_header: str = ""
+    auth_scheme: Optional[str] = None
+    token_param: Optional[str] = None
+    structured: str = ""
+    api_key: Optional[SecretStr] = None
+    remember: bool = False
+    activate: bool = True
+
+
+def _check(ok: bool, msg: str) -> None:
+    if not ok:
+        raise HTTPException(400, msg)
+
+
+@app.get("/api/model", dependencies=[Depends(local_only)])
+def get_model():
+    return model_view()
+
+
+@app.post("/api/model", dependencies=[Depends(local_only)])
+def set_model(req: ModelReq):
+    if _locked():
+        raise HTTPException(409, _locked())
+    pre = keystore.presets()["providers"]
+    _check(req.profile in pre, "Unknown provider.")
+    p, editable = pre[req.profile], set(pre[req.profile].get("editable", []))
+    saved = keystore.load_profiles()
+    prof = dict(saved["profiles"].get(req.profile, {}))
+    if req.model:
+        _check(bool(re.fullmatch(r"[\w.:/@+\-\[\]]{1,200}", req.model)), "Model ID contains unsupported characters.")
+        prof["model"] = req.model
+    if req.base_url and "base_url" in editable:
+        u = urlparse(req.base_url.strip())
+        _check(u.scheme in ("http", "https") and bool(u.hostname), "Endpoint must be an http(s) URL.")
+        _check(u.scheme == "https" or u.hostname in ("localhost", "127.0.0.1", "::1"),
+               "Use https for remote endpoints (http is allowed only for this computer).")
+        _check(not (u.username or u.password or u.query), "Put the key in the API key field, not in the URL.")
+        prof["base_url"] = req.base_url.strip().rstrip("/")
+    if "label" in editable and req.label:
+        prof["label"] = req.label.strip()[:60]
+    if "auth_header" in editable and req.auth_header:
+        _check(bool(re.fullmatch(r"[A-Za-z0-9\-]{1,64}", req.auth_header)), "Invalid auth header name.")
+        prof["auth_header"] = req.auth_header
+    if "auth_scheme" in editable and req.auth_scheme is not None:
+        _check(bool(re.fullmatch(r"[\w\-]{0,32}", req.auth_scheme)), "Invalid auth scheme.")
+        prof["auth_scheme"] = req.auth_scheme
+    if "token_param" in editable and req.token_param is not None:
+        _check(bool(re.fullmatch(r"[a-z_]{0,40}", req.token_param)), "Invalid token parameter name.")
+        prof["token_param"] = req.token_param
+    if "structured" in editable and req.structured:
+        _check(req.structured in ("json_schema", "json_object", "prompt"), "Invalid structured-output mode.")
+        prof["structured"] = req.structured
+    if req.profile == "custom" and req.activate:
+        _check(bool(prof.get("base_url")) and bool(prof.get("model")), "A custom endpoint needs an endpoint URL and a model ID.")
+    saved["profiles"][req.profile] = prof
+    if req.activate:
+        saved["active"] = req.profile
+    keystore.save_profiles(saved)
+    if req.api_key is not None and req.api_key.get_secret_value().strip():
+        _check(req.profile != "none", "Rules-only mode does not use a key.")
+        host = keystore.profile_config(req.profile, prof)["key_host"]
+        _check(bool(host), "Set the endpoint URL before adding its key.")
+        keystore.STORE.set(req.profile, req.api_key.get_secret_value().strip(), host, remember=req.remember)
+    return model_view()
+
+
+@app.delete("/api/model/key/{profile}", dependencies=[Depends(local_only)])
+def clear_model_key(profile: str):
+    _check(profile in keystore.presets()["providers"], "Unknown provider.")
+    keystore.STORE.clear(profile)
+    return model_view()
 
 
 @app.post("/api/open/{run_id}")

@@ -32,19 +32,44 @@ or the CLI:
 python -m hookforge.cli run path/to/scripts.zip                       # rule engine, no key needed
 ```
 
-### Plugging in a model (any provider, no code changes)
+### Choosing the model (any provider, no code changes)
+
+**In the app:** Home → *Advanced settings* → **Model & API**. Pick a provider and model (or
+type a custom model ID / OpenAI-compatible endpoint), paste a key, *Save for next run*. Each
+provider's choices are remembered, so switching between e.g. Gemini and a company endpoint
+needs no re-typing. Keys never go back to the browser: they are held in the server's memory
+until it restarts, or — with *Remember on this computer* — in `private/model_keys.json`
+(owner-only, git-ignored). Saved projects always open without model calls.
+
+Presets live in `hookforge/llm/presets.json` (checked against provider docs on the date in
+the file; free tiers, quotas and model lists change — the labels are *free tier*, *paid*,
+*depends on plan* or *on this computer*, never a guarantee).
+
+**From the environment** (wins over the app; the app then shows the setting as locked):
 
 | Provider | Settings |
 |---|---|
-| Gemini (free tier) | `HOOKFORGE_PROVIDER=openai_compat HOOKFORGE_MODEL=<gemini model id> HOOKFORGE_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai HOOKFORGE_API_KEY_ENV=GEMINI_API_KEY` |
+| Gemini | `HOOKFORGE_PROVIDER=gemini` (+ optional `HOOKFORGE_MODEL`) and `GEMINI_API_KEY` |
 | Anthropic | `HOOKFORGE_PROVIDER=anthropic HOOKFORGE_MODEL=claude-opus-5-5` + `ANTHROPIC_API_KEY` |
-| Groq / OpenRouter / OpenAI / Together | `HOOKFORGE_PROVIDER=openai_compat` + that service's base URL and key env |
-| Local (Ollama, vLLM, LM Studio) | `HOOKFORGE_PROVIDER=openai_compat HOOKFORGE_BASE_URL=http://localhost:11434/v1` |
+| Groq / OpenRouter | `HOOKFORGE_PROVIDER=groq` or `openrouter` + `GROQ_API_KEY` / `OPENROUTER_API_KEY` |
+| Any OpenAI-compatible endpoint | `HOOKFORGE_PROVIDER=openai_compat HOOKFORGE_MODEL=<id> HOOKFORGE_BASE_URL=<url> HOOKFORGE_API_KEY_ENV=<VAR>`; optional `HOOKFORGE_AUTH_HEADER` (e.g. `x-api-key`), `HOOKFORGE_AUTH_SCHEME` (`Bearer` or empty), `HOOKFORGE_TOKEN_PARAM` (e.g. `max_completion_tokens`) |
+| Local (Ollama) | `HOOKFORGE_PROVIDER=ollama HOOKFORGE_MODEL=llama3.2` |
+| Rules only | `HOOKFORGE_PROVIDER=none` |
 
-Same via CLI flags (`--provider --model --base-url`), `hookforge.toml` (see
-`hookforge.example.toml`) or the **New run** page. Keys are read from environment
-variables only. Adding a new backend = one `Provider` subclass in
-`hookforge/llm/providers.py`; business logic never imports a provider.
+**A different API format:** copy `hookforge/llm/provider_template.py`, implement
+`complete()`, register it with `@register_provider("name")`, then set
+`HOOKFORGE_PROVIDER_MODULE=<module>` and `HOOKFORGE_PROVIDER=<name>` (environment or toml only).
+Parsing, validation, repair, retries, caching and quota handling stay in the shared client.
+
+**Safety rules built in:** a key is only ever sent to the host it was configured for;
+key values are scrubbed from logs, errors, raw responses and manifests; each
+provider/model/endpoint has its own cache space (saved runs' cache keys are unchanged).
+
+**Quota:** quota/credit exhaustion is never retried; after 3 in a row the run stops calling
+that model, finishes with the rule engine for the remaining steps, and says so — the
+manifest's `model_status` / `model_coverage`, the report and the app show which steps and
+episodes were model-analysed and which used rules only. HookForge never switches model on
+its own: pick another one in Model & API and run again.
 
 If the model is missing, misconfigured or failing, the run continues on the rule
 engine and says so in the manifest — it never silently pretends a model ran.
