@@ -1,5 +1,5 @@
-# Public demo image (e.g. Hugging Face Spaces, Docker SDK). Serves ONLY the bundled original
-# sample series and user uploads; the confidential Kuku pack is never in the image.
+# Public demo image (Render via render.yaml, Hugging Face Spaces, any container host). Read-only: serves ONLY the bundled original
+# fictional sample series; no uploads, no model, no keys. The confidential Kuku pack is never in the image.
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .

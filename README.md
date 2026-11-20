@@ -14,12 +14,53 @@ It is an editor's assistant: it recommends and explains; the editor decides.
 
 ---
 
+## Running modes
+
+HookForge has two modes. Same code; the mode is chosen when the server starts.
+
+| | **Private workspace** (default) | **Public demo** (`HOOKFORGE_PUBLIC_DEMO=1`) |
+|---|---|---|
+| Who can reach it | This computer only — or, on a server, only people who sign in with `HOOKFORGE_ACCESS_CODE` | Anyone with the link |
+| Upload a ZIP/TXT pack, run analysis | ✅ | ❌ (403) |
+| Open saved projects | ✅ | ❌ — stored runs are never listed or opened |
+| Editor decisions, spoiler re-rank, brief search | ✅ | ❌ (403) — read-only |
+| Model & API settings, API keys | ✅ | ❌ (403); always rules only |
+| What's shown | Your projects | Only the bundled fictional sample, "The Night Nurse" |
+
+The public restrictions are enforced by the server on every endpoint, not just hidden in the UI.
+
+**Private workspace on your laptop (e.g. the interview demo):**
+```bash
+.venv/bin/uvicorn app.server:app --port 8765          # open http://localhost:8765
+```
+Upload a new screenplay on Home, pick the model in Home → Advanced settings → Model & API.
+It answers only requests from this computer: a request from another machine, or through a
+tunnel such as ngrok, gets 403. To keep the interview separate from your other projects,
+give it its own folders:
+```bash
+HOOKFORGE_RUNS_DIR=private/interview/runs HOOKFORGE_FEEDBACK_FILE=private/interview/feedback.json \
+  .venv/bin/uvicorn app.server:app --port 8765
+```
+
+**Private workspace on a server** (to share with interviewers): deploy the same image with
+`HOOKFORGE_PUBLIC_DEMO=0` and a secret `HOOKFORGE_ACCESS_CODE`. Every page and API then
+requires signing in with that code (session cookie, HttpOnly, until the server restarts).
+Anything uploaded is visible to everyone who has the code, and files live only as long as
+the server's disk.
+
+**Public demo locally** (to see exactly what the public site shows):
+```bash
+HOOKFORGE_PUBLIC_DEMO=1 HOOKFORGE_PROVIDER=none .venv/bin/uvicorn app.server:app --port 8768
+```
+
+---
+
 ## Quick start
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate      # Python 3.10+ (3.12 used)
 pip install -r requirements.txt
-pytest -q                                                 # 20 tests, no network, no confidential data
+pytest -q                                                 # ~100 tests, no network, no confidential data
 uvicorn app.server:app --port 8765                        # open http://localhost:8765
 ```
 
@@ -139,13 +180,16 @@ run.log                  processing log (no screenplay text)
 
 ## Confidentiality
 - `private/` (input pack, runs, caches, raw model outputs, eval sheets) is git-ignored.
-- `HOOKFORGE_PUBLIC_DEMO=1` (set in the Dockerfile) restricts the server to the bundled
-  sample and user uploads, lists no stored runs, and keeps files in a temp dir.
+- `HOOKFORGE_PUBLIC_DEMO=1` (set in the Dockerfile) makes the server read-only: only the
+  bundled fictional sample, no uploads, no stored runs, no model settings (see *Running modes*).
+- The private workspace refuses requests from other computers unless `HOOKFORGE_ACCESS_CODE` is set.
 - Logs record IDs and counts, not screenplay text.
 
 ## Deploy the public demo
-`Dockerfile` targets Hugging Face Spaces (Docker SDK) or any container host; it contains
-only code and the original sample series.
+`render.yaml` deploys the read-only public demo on Render (free plan) from `Dockerfile`:
+Render → New → Blueprint → pick this repo. The image contains only code and the original
+sample series; it never holds API keys (`HOOKFORGE_PROVIDER=none`). The same `Dockerfile`
+works on any container host (Hugging Face Spaces, Railway, Fly.io).
 
 ## Repository map
 ```

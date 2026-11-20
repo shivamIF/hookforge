@@ -1,15 +1,26 @@
 """HookForge web API + static UI.
 
-Local mode (default): can open runs from private/runs and run on any path/zip.
-Public demo mode (HOOKFORGE_PUBLIC_DEMO=1): only the bundled non-confidential
-sample or a user's own upload can be processed; stored runs are never listed.
+Two modes (see README "Running modes"):
+
+Private mode (default) - the full workspace: upload a ZIP/TXT pack, run analysis, open
+saved projects, record decisions, choose the model and enter API keys. It only serves
+this computer. To use it from another machine (e.g. a private interview server), set
+HOOKFORGE_ACCESS_CODE; every page and API then requires signing in with that code.
+
+Public demo mode (HOOKFORGE_PUBLIC_DEMO=1) - read-only: visitors explore the bundled
+fictional sample. Every endpoint that creates or changes a project (run, upload, open,
+decisions, spoiler re-rank, brief search, model settings) refuses with 403, and stored
+runs are never listed or opened.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import io
 import json
 import os
 import re
+import secrets
 import tempfile
 import threading
 import traceback
@@ -20,7 +31,7 @@ from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, SecretStr
 
@@ -33,6 +44,12 @@ from hookforge.llm import keystore
 from hookforge.pipeline import Run, cand_dict, csv_text, decision_map, load_run, markdown, project_feedback, rerank, run_pipeline, search_brief
 
 PUBLIC = os.environ.get("HOOKFORGE_PUBLIC_DEMO") == "1"
+ACCESS_CODE = "" if PUBLIC else os.environ.get("HOOKFORGE_ACCESS_CODE", "")
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+_SESSION_SECRET = secrets.token_bytes(32)          # sign-ins last until the server restarts
+_SESSION = hmac.new(_SESSION_SECRET, b"hookforge-session", hashlib.sha256).hexdigest()
+READ_ONLY = ("The public demo is read-only: explore the fictional sample. Uploading and editing projects "
+             "is available in private mode (see README, 'Running modes').")
 SAMPLE = ROOT / "samples" / "the_night_nurse"
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -40,6 +57,79 @@ app = FastAPI(title="HookForge", version="0.1.0")
 STATE: Dict = {"run": None, "job": None}
 LOCK = threading.Lock()
 keystore.install_log_redaction()             # no API key value can reach a log line
+
+
+def _is_local(request: Request) -> bool:
+    """A direct request from this computer: loopback address, a localhost Host header, and no proxy/tunnel
+    forwarding headers (a tunnel such as ngrok also arrives from 127.0.0.1 but adds X-Forwarded-For)."""
+    if (request.client.host if request.client else "") not in LOCAL_HOSTS:
+        return False
+    if any(h in request.headers for h in ("x-forwarded-for", "forwarded", "x-real-ip")):
+        return False
+    host = urlparse("//" + request.headers.get("host", "")).hostname or ""
+    return host in ("localhost", "127.0.0.1", "::1", "testserver")
+
+
+def _signed_in(request: Request) -> bool:
+    return bool(ACCESS_CODE) and hmac.compare_digest(request.cookies.get("hf_session", ""), _SESSION)
+
+
+@app.middleware("http")
+async def private_guard(request: Request, call_next):
+    """Private mode never serves anyone but this computer, unless an access code is set and the visitor signed in."""
+    if PUBLIC or _is_local(request) or _signed_in(request):
+        return await call_next(request)
+    path = request.url.path
+    if ACCESS_CODE and (path in ("/login", "/api/login") or path.startswith("/static/")):
+        return await call_next(request)
+    if not ACCESS_CODE:
+        return JSONResponse({"detail": "This HookForge workspace is private and only serves this computer. "
+                                       "Set HOOKFORGE_ACCESS_CODE to share it privately."}, status_code=403)
+    if path.startswith("/api/"):
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    return RedirectResponse("/login", status_code=303)
+
+
+def public_readonly() -> None:
+    if PUBLIC:
+        raise HTTPException(403, READ_ONLY)
+
+
+LOGIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HookForge - sign in</title><link rel="stylesheet" href="/static/app.css"></head>
+<body style="display:grid;place-items:center;min-height:100vh;padding:16px"><form class="panel" method="post" action="/api/login" style="max-width:360px;width:100%">
+<div class="eyebrow">HookForge · private workspace</div><h3 style="margin:6px 0 12px">Enter the access code</h3>
+<div class="field"><input name="code" type="password" autocomplete="current-password" autofocus required style="width:100%"></div>
+<button class="primary" style="margin-top:10px">Sign in</button>__ERR__</form></body></html>"""
+
+
+@app.get("/login")
+def login_page(error: int = 0):
+    if not ACCESS_CODE:
+        return RedirectResponse("/", status_code=303)
+    return HTMLResponse(LOGIN_PAGE.replace("__ERR__", '<p class="small" style="color:var(--bad)">Wrong code.</p>' if error else ""))
+
+
+@app.post("/api/login")
+async def login(request: Request):
+    if not ACCESS_CODE:
+        raise HTTPException(404, "Not available.")
+    form = await request.form()
+    if not hmac.compare_digest(str(form.get("code", "")).encode(), ACCESS_CODE.encode()):
+        import asyncio
+        await asyncio.sleep(1.0)                          # slow down guessing
+        return RedirectResponse("/login?error=1", status_code=303)
+    resp = RedirectResponse("/", status_code=303)
+    https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    resp.set_cookie("hf_session", _SESSION, httponly=True, samesite="strict", secure=https, max_age=12 * 3600)
+    return resp
+
+
+@app.post("/api/logout")
+def logout():
+    resp = JSONResponse({"signed_out": True})
+    resp.delete_cookie("hf_session")
+    return resp
 
 
 @app.exception_handler(RequestValidationError)
@@ -104,7 +194,7 @@ def _boot():
 def status():
     s = settings_for()
     r = STATE["run"]
-    return {"public_demo": PUBLIC, "model": s.model.public(), "runs": list_runs(), "job": STATE["job"],
+    return {"public_demo": PUBLIC, "access_code": bool(ACCESS_CODE), "model": s.model.public(), "runs": list_runs(), "job": STATE["job"],
             "loaded": r.run_id if r else None, "reasons": REASONS}
 
 
@@ -148,12 +238,10 @@ def _overrides(provider, model, base_url, spoiler_mode):
     return o
 
 
-@app.post("/api/run")
+@app.post("/api/run", dependencies=[Depends(public_readonly)])
 def start_run(req: RunReq):
     if req.source == "sample":
         src = SAMPLE
-    elif PUBLIC:
-        raise HTTPException(403, "The public demo only runs the sample or your own upload.")
     else:
         src = Path(req.path).expanduser()
         if not src.exists():
@@ -162,7 +250,7 @@ def start_run(req: RunReq):
                   "sample" if req.source == "sample" else "local", req.title.strip() or None)
 
 
-@app.post("/api/upload")
+@app.post("/api/upload", dependencies=[Depends(public_readonly)])
 async def upload(files: List[UploadFile] = File(...), provider: str = Form(""), model: str = Form(""),
                  base_url: str = Form(""), spoiler_mode: str = Form("balanced"), title: str = Form("")):
     payload = []
@@ -181,9 +269,8 @@ def local_only(request: Request) -> None:
     another machine, never a request made by some other website open in the browser."""
     if PUBLIC:
         raise HTTPException(403, "Model settings are not available in the public demo.")
-    host = request.client.host if request.client else ""
-    if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
-        raise HTTPException(403, "Model settings can only be changed from this computer.")
+    if not (_is_local(request) or _signed_in(request)):
+        raise HTTPException(403, "Model settings can only be changed from this computer or after signing in.")
     origin = request.headers.get("origin")
     if origin and urlparse(origin).netloc != request.headers.get("host", ""):
         raise HTTPException(403, "Cross-site request refused.")
@@ -309,7 +396,7 @@ def clear_model_key(profile: str):
     return model_view()
 
 
-@app.post("/api/open/{run_id}")
+@app.post("/api/open/{run_id}", dependencies=[Depends(public_readonly)])
 def open_run(run_id: str):
     for r in list_runs():
         if r["run_id"] == run_id:
@@ -447,7 +534,7 @@ class FB(BaseModel):
     note: str = ""
 
 
-@app.post("/api/feedback")
+@app.post("/api/feedback", dependencies=[Depends(public_readonly)])
 def feedback(fb: FB):
     r = current()
     c = r.cand(fb.candidate_id)
@@ -463,7 +550,7 @@ def get_feedback():
     return {"entries": entries, "preferences": preferences(entries), "run_id": r.run_id}
 
 
-@app.delete("/api/feedback")
+@app.delete("/api/feedback", dependencies=[Depends(public_readonly)])
 def clear_feedback():
     r = current()
     FeedbackStore(r.settings.feedback_file).clear_for(r.run_id)   # other projects keep their decisions
@@ -475,7 +562,7 @@ class Mode(BaseModel):
     spoiler_mode: str
 
 
-@app.post("/api/spoiler_mode")
+@app.post("/api/spoiler_mode", dependencies=[Depends(public_readonly)])
 def set_mode(m: Mode):
     r = current()
     if m.spoiler_mode not in ("conservative", "balanced", "aggressive"):
@@ -489,7 +576,7 @@ class Brief(BaseModel):
     brief: str
 
 
-@app.post("/api/brief")
+@app.post("/api/brief", dependencies=[Depends(public_readonly)])
 def brief(b: Brief):
     r = current()
     if not b.brief.strip():

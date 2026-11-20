@@ -97,6 +97,9 @@ async function vHome() {
       <div><b>${ov.manifest.counts?.valid ?? '–'}</b><span>validated promos</span></div><div><b class="mono" style="font-size:15px">${esc(engineName(ov.manifest.engine))}</b><span>analysis engine</span></div></div></div>
       ${coverageNote(ov.manifest)}
       <div class="btn-row"><button class="primary" onclick="location.hash='#/discover'">Discover promos →</button><button onclick="location.hash='#/world'">Story World</button></div></section>` : ''}
+    ${pub ? `<section class="panel ro"><div class="eyebrow">Public demo · read-only</div><h3 style="margin:6px 0 8px">Explore “The Night Nurse”, an original 3-episode sample</h3>
+      <p class="small muted">This public site only shows the bundled fictional sample. Uploading a screenplay, creating projects, recording decisions and choosing a model are switched off here so no visitor can see or change anyone else's work. The full workspace runs privately — see <span class="mono">README → Running modes</span>.</p>
+      <div class="btn-row"><button class="primary" onclick="location.hash='#/discover'">Discover promos →</button><button onclick="location.hash='#/world'">Story World</button><button onclick="location.hash='#/studio'">Promo Studio</button></div></section>` : `
     <div class="eyebrow" style="margin:6px 0 10px">Start a project</div>
     <div class="start">
       <section class="panel"><h3>Upload a screenplay pack</h3>
@@ -112,9 +115,10 @@ async function vHome() {
           <div class="field"><input id="path" placeholder="/path/to/episodes.zip"></div><button id="goPath">Analyse path</button></div></details>`}</section>
       <section class="panel"><h3>Projects</h3>${pub ? '<p class="small muted">The public demo does not keep projects. Upload a pack or run the sample.</p>' :
         projects ? `<div class="projlist">${projects}</div>` : '<p class="small muted">No saved projects yet.</p>'}</section>
-    </div>
+    </div>`}
     <section class="panel" id="jobPanel" style="margin-top:14px;display:none"></section>
     ${pub ? '' : `<details class="more" id="advDetails"><summary>Advanced settings</summary><div class="in"><div id="modelApi" class="mapi"><span class="small dim">Loading model settings…</span></div></div></details>`}`;
+  if (pub) return;                                  // read-only demo: no upload / run controls exist
   const drop = $('#drop'), inp = $('#files');
   const show = () => { $('#fileList').innerHTML = PICKED.map(f => `${esc(f.name)} · ${(f.size / 1024).toFixed(0)} KB`).join('<br>'); $('#goUp').disabled = !PICKED.length; };
   drop.onclick = () => inp.click();
@@ -255,7 +259,7 @@ async function vDiscover(tab, q = '') {
   const F = DISC.f;
   $('#view').innerHTML = `<div class="eyebrow">Discover</div><h1>Promos worth posting</h1>
     <p class="lede">${all.length} promos passed every check — 20–60 s, a hook inside the first 3 s, cuts on line boundaries, footage that exists in the script. Open one to see the evidence.</p>
-    <div class="ask"><input id="briefIn" placeholder="Describe the promo you need — e.g. “a betrayal from the early episodes that doesn't spoil the twist”" value="${esc(q || DISC.brief?.brief || '')}"><button class="primary" id="briefGo">Find</button></div>
+    ${STATUS?.public_demo ? `<p class="small dim">Brief search is available in the private workspace (it adds new clips to the project).</p>` : `<div class="ask"><input id="briefIn" placeholder="Describe the promo you need — e.g. “a betrayal from the early episodes that doesn't spoil the twist”" value="${esc(q || DISC.brief?.brief || '')}"><button class="primary" id="briefGo">Find</button></div>`}
     <div class="tabs"><button data-t="slate" class="${DISC.tab === 'slate' ? 'on' : ''}">${slate.decisions ? 'Slate after your decisions' : 'Recommended slate'} · ${slate.items.length}</button>
       <button data-t="all" class="${DISC.tab === 'all' ? 'on' : ''}">All promos · ${all.length}</button>
       ${DISC.brief ? `<button data-t="brief" class="${DISC.tab === 'brief' ? 'on' : ''}">Brief results · ${DISC.brief.items.length}</button>` : ''}</div>
@@ -267,7 +271,7 @@ async function vDiscover(tab, q = '') {
     try { DISC.brief = await api('/api/brief', {method: 'POST', body: JSON.stringify({brief: b})}); DISC.tab = 'brief'; vDiscover(); }
     catch (e) { $('#dbody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   };
-  $('#briefGo').onclick = runBrief; $('#briefIn').onkeydown = e => { if (e.key === 'Enter') runBrief(); };
+  if ($('#briefGo')) $('#briefGo').onclick = runBrief; if ($('#briefIn')) $('#briefIn').onkeydown = e => { if (e.key === 'Enter') runBrief(); };
   if (q && (!DISC.brief || DISC.brief.brief !== q)) return runBrief();
   const body = $('#dbody');
   if (DISC.tab === 'slate') {
@@ -408,6 +412,7 @@ function renderTray() {
     <button class="ghost" onclick="CMP=[];saveCmp();route()">Clear</button>`;
 }
 async function sendFb(id, decision, reasons = null, note = null) {
+  if (STATUS?.public_demo) { toast('The public demo is read-only.'); return; }
   reasons = reasons ?? [...document.querySelectorAll('#fbReasons .chip.on')].map(c => c.dataset.k);
   note = note ?? ($('#fbNote') ? $('#fbNote').value : '');
   const res = await api('/api/feedback', {method: 'POST', body: JSON.stringify({candidate_id: id, decision, reasons, note})});
@@ -618,9 +623,22 @@ async function boot() {
     $('#engineBadge').textContent = engineName(eng); $('#engineBadge').className = 'engine' + (eng.startsWith('rules') ? '' : ' llm');
     $('#spoilerMode').value = o.spoiler_mode || 'balanced';
   } catch (e) { $('#seriesTitle').textContent = 'No project open'; }
-  $('#sideFoot').innerHTML = STATUS.public_demo ? 'Public demo · sample &amp; your uploads only' : 'Local workspace';
+  $('#sideFoot').innerHTML = STATUS.public_demo ? 'Public demo · read-only sample' : 'Private workspace';
+  if (STATUS.public_demo) { $('#spoilerMode').disabled = true; $('#spoilerMode').title = 'Read-only in the public demo'; }
 }
 const NAV_OF = {promo: 'studio', compare: 'studio', overview: 'world', episode: 'world', brief: 'discover', quality: 'review', feedback: 'review', run: 'home'};
+/* Public demo: every control that records a decision is disabled (the server refuses them too). */
+function lockReadOnly() {
+  if (!STATUS?.public_demo) return;
+  document.querySelectorAll('#view [onclick*="sendFb"], #view [onchange*="sendFb"], #view [onclick*="/api/feedback"]').forEach(e => {
+    e.disabled = true; e.title = 'Read-only public demo'; });
+  const fb = $('#fbReasons');
+  if (fb) {
+    fb.style.pointerEvents = 'none'; fb.style.opacity = .5;
+    if ($('#fbNote')) $('#fbNote').disabled = true;
+    fb.closest('.panel').insertAdjacentHTML('beforeend', '<p class="small dim" style="margin-top:8px">Read-only public demo: editor decisions are switched off here.</p>');
+  }
+}
 async function route() {
   const h = location.hash.replace(/^#\/?/, '') || 'home';
   const [r, a] = h.split('/');
@@ -644,6 +662,7 @@ async function route() {
     else if (r === 'quality') await vQuality();
     else if (r === 'feedback') await vFeedback();
     else await vHome();
+    lockReadOnly();
     window.scrollTo(0, 0);
     renderTray();
   } catch (e) { $('#view').innerHTML = `<div class="empty">${esc(e.message)}<br><br><a href="#/home" style="color:var(--accent)">Go to Home to open or start a project →</a></div>`; }

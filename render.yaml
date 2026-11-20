@@ -1,0 +1,14 @@
+# Render Blueprint: the read-only public demo (fictional sample only, no uploads, no model, no keys).
+services:
+  - type: web
+    name: hookforge-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/status
+    autoDeploy: true
+    envVars:
+      - key: HOOKFORGE_PUBLIC_DEMO
+        value: "1"
+      - key: HOOKFORGE_PROVIDER
+        value: none
