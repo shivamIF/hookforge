@@ -17,8 +17,8 @@
 | CAMERA blocks **tile the timeline** (consecutive shots); ACTION / dialogue / SFX **overlap** them and each other | ep 1 |
 | Episodes run 1:10–3:20 | scene ends |
 | Variants: ep 6 uses UPPER-CASE `SCENE HEADING:` / `SCENE START:`; SFX sometimes in `[brackets]`; `(O.S.)` / `(V.O.)` speakers | grep |
-| Same character under several labels: `LADY ANA`/`ANA`, `LADY IN RED COAT`/`MARA`, `THE EX-FIANCE`/`VICTOR`, `MATRIARCH`/`NOBLE MATRIARCH` | label census |
-| Writers mark designed cliffhangers in-text (“…swells to an ominous cliffhanger peak”, “Cut to black”) | ep 1 last blocks |
+| Same character under several labels: a titled name and its short form, a descriptive label later revealed as a named character, a role label with and without an adjective | label census |
+| Writers mark designed cliffhangers in stage directions (a rising sound cue, an explicit cut to black) | ep 1 last blocks |
 
 **Consequence for duration maths:** footage = an interval on one episode's timeline. A promo's runtime is the sum of its (merged) segment intervals — never the sum of event durations, which would double-count the overlapping camera/action/dialogue descriptions.
 

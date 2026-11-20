@@ -125,7 +125,7 @@ Start: (01:01.00) | End: (01:04.00)
 
 **SOUND FX:**
 Start: (01:04.00) | End: (01:09.00)
-String drone swells to an ominous cliffhanger peak.
+A low drone rises into a sharp, unresolved sting.
 
 **CAMERA:**
 Start: (01:05.00) | End: (01:10.00)
