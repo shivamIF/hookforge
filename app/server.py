@@ -24,7 +24,7 @@ from hookforge.config import ROOT, load_settings
 from hookforge.feedback import REASONS, FeedbackStore, preferences
 from hookforge.ingest.parser import fmt_ts
 from hookforge.intel.llm_stages import event_line
-from hookforge.pipeline import Run, cand_dict, csv_text, load_run, markdown, project_feedback, rerank, run_pipeline, search_brief
+from hookforge.pipeline import Run, cand_dict, csv_text, decision_map, load_run, markdown, project_feedback, rerank, run_pipeline, search_brief
 
 PUBLIC = os.environ.get("HOOKFORGE_PUBLIC_DEMO") == "1"
 SAMPLE = ROOT / "samples" / "the_night_nurse"
@@ -280,6 +280,10 @@ def promo(cid: str):
         acc += s.end - s.start
     d["transcript"] = trans
     d["context"] = [{"episode": n, "summary": r.bible.episode_summaries.get(n, "")} for n in c.episodes]
+    e = decision_map(r).get(cid)                  # this project's saved decision for this promo, if any
+    d["editor"] = {"decision": e["decision"] if e and e.get("decision") in ("approve", "reject") else "none",
+                   "reasons": list(e.get("reasons", [])) if e else [], "note": e.get("note", "") if e else "",
+                   "ts": e.get("ts") if e else None}
     return d
 
 

@@ -333,8 +333,10 @@ async function sendFb(id, decision, reasons = null, note = null) {
 }
 
 /* ---------------------------------------------------------------- Promo Studio */
+const ED_STATUS = {approve: ['ok', '✓ Approved'], reject: ['bad', '✗ Rejected']};
 async function vPromo(id) {
   const c = await api(`/api/promo/${id}`);
+  const ed = c.editor || {decision: 'none', reasons: [], note: '', ts: null};   // saved decision for this promo, this project
   LASTPROMO = id;
   const zc = c.zero_context || {}, reasons = STATUS?.reasons || {};
   const risks = (c.risks || []).filter(r => r.code !== 'judge_notes'), notes = (c.risks || []).filter(r => r.code === 'judge_notes');
@@ -381,9 +383,9 @@ async function vPromo(id) {
         ${ctx.length ? `<details class="more"><summary>Story context (for the editor, not shown to viewers)</summary><div class="in small muted">${ctx.map(x => `<p><b>Ep ${x.episode}:</b> ${esc(x.summary)}</p>`).join('')}</div></details>` : ''}</section>
       <section><div class="tabs" id="stabs">${Object.entries(T).map(([k, v], i) => `<button data-k="${k}" class="${i ? '' : 'on'}">${v}</button>`).join('')}</div>
         <div class="panel" id="spanel">${tabs.why}</div>
-        <div class="panel" style="margin-top:14px"><h3>Editor decision</h3>
-          <div class="chips" id="fbReasons">${Object.entries(reasons).map(([k, v]) => `<span class="chip" data-k="${k}">${esc(v)}</span>`).join('')}</div>
-          <textarea id="fbNote" placeholder="Optional note" style="margin:10px 0"></textarea>
+        <div class="panel" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>Editor decision</h3><span id="fbStatus">${ED_STATUS[ed.decision] ? chip(...ED_STATUS[ed.decision]) : chip('', 'No decision')}${ed.ts ? ` <span class="small dim mono">saved ${esc(ed.ts.replace('T', ' '))}</span>` : ''}</span></div>
+          <div class="chips" id="fbReasons">${Object.entries(reasons).map(([k, v]) => `<span class="chip${ed.reasons.includes(k) ? ' on' : ''}" data-k="${k}">${esc(v)}</span>`).join('')}</div>
+          <textarea id="fbNote" placeholder="Optional note" style="margin:10px 0">${esc(ed.note)}</textarea>
           <div class="btn-row"><button class="ok" onclick="sendFb('${c.candidate_id}','approve')">✓ Approve</button><button class="bad" onclick="sendFb('${c.candidate_id}','reject')">✗ Reject</button><button onclick="sendFb('${c.candidate_id}','neutral')">Save note</button>
           <span class="small dim">Decisions change the ranking by fixed, visible rules (Review &amp; Plan).</span></div></div></section></div>`;
   document.querySelectorAll('#fbReasons .chip').forEach(ch => ch.onclick = () => ch.classList.toggle('on'));
