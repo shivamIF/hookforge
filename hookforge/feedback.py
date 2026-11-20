@@ -39,8 +39,16 @@ class FeedbackStore:
 
     def add(self, c: PromoCandidate, decision: str, reasons: List[str], note: str = "", run_id: str = "") -> Dict:
         entries = self.load()
+        reasons = [r for r in reasons if r in REASONS]
+        prev = next((e for e in entries if e["candidate_id"] == c.candidate_id and e.get("run_id") == run_id), None)
+        if decision == "neutral" and prev is not None:
+            # a note-only save never erases an earlier approve/reject; reasons stay unless new ones are given
+            if prev.get("decision") in ("approve", "reject"):
+                decision = prev["decision"]
+            if not reasons:
+                reasons = list(prev.get("reasons", []))
         rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "run_id": run_id, "candidate_id": c.candidate_id,
-               "decision": decision, "reasons": [r for r in reasons if r in REASONS], "note": note[:500],
+               "decision": decision, "reasons": reasons, "note": note[:500],
                "angle": c.angle, "mode": c.mode, "beat_types": c.beat_types, "spoiler_level": c.spoiler.level,
                "episodes": c.episodes}
         entries = [e for e in entries if not (e["candidate_id"] == c.candidate_id and e.get("run_id") == run_id)] + [rec]
@@ -51,6 +59,18 @@ class FeedbackStore:
     def clear(self) -> None:
         if self.path.exists():
             self.path.unlink()
+
+    def load_for(self, run_id: str) -> List[Dict]:
+        """Decisions recorded for one project (run). Decisions never carry over between projects."""
+        return [e for e in self.load() if e.get("run_id") == run_id]
+
+    def clear_for(self, run_id: str) -> None:
+        """Remove one project's decisions, keeping every other project's."""
+        rest = [e for e in self.load() if e.get("run_id") != run_id]
+        if rest:
+            self.path.write_text(json.dumps(rest, indent=2))
+        else:
+            self.clear()
 
 
 def preferences(entries: List[Dict]) -> Dict:

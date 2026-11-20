@@ -58,6 +58,8 @@ class Run:
     dups: dict = field(default_factory=dict)
     rejected: list = field(default_factory=list)
     sem: Optional[dict] = None          # situation vectors (v2+ ranking)
+    baseline_slate: list = field(default_factory=list)   # recommendation before any editor decision
+    baseline_plan: list = field(default_factory=list)
 
     @property
     def legacy(self) -> bool:
@@ -395,8 +397,13 @@ def merge_judgement(c: PromoCandidate, zc, ej, idx, label: str, tls=None) -> Lis
     return problems
 
 
+def project_feedback(r: Run) -> List[Dict]:
+    """Editor decisions for this project only (matched on run id)."""
+    return FeedbackStore(r.settings.feedback_file).load_for(r.run_id)
+
+
 def rerank(r: Run, spoiler_mode: Optional[str] = None) -> Run:
-    prefs = preferences(FeedbackStore(r.settings.feedback_file).load())
+    prefs = preferences(project_feedback(r))
     apply_feedback(r.candidates, prefs)
     mode = spoiler_mode or r.settings.spoiler_mode
     if prefs["strict_spoilers"] and mode != "conservative":
@@ -410,6 +417,15 @@ def rerank(r: Run, spoiler_mode: Optional[str] = None) -> Run:
     r.dups = redundancy(r.rows, sem=r.sem)
     r.slate = portfolio(r.rows, sem=r.sem)
     r.plan = posting_plan(r.rows, r.slate)
+    if prefs["n"]:
+        # the same ranking functions on copies with no decisions applied: the original recommendation
+        base = [c.model_copy(deep=True) for c in r.candidates]
+        apply_feedback(base, preferences([]))
+        brows = rank(base, spoiler_mode or r.settings.spoiler_mode, tiered=not r.legacy)
+        r.baseline_slate = portfolio(brows, sem=r.sem)
+        r.baseline_plan = posting_plan(brows, r.baseline_slate)
+    else:
+        r.baseline_slate, r.baseline_plan = r.slate, r.plan
     for c, _, _ in r.rows[:30]:
         if not c.cut_variants:
             try:
@@ -520,19 +536,33 @@ def write_outputs(r: Run) -> None:
     (d / "manifest.json").write_text(json.dumps(r.manifest, indent=2, default=str))
 
 
+def decision_map(r: Run) -> Dict[str, Dict]:
+    """Latest editor decision per promo, for this project only."""
+    out: Dict[str, Dict] = {}
+    for e in project_feedback(r):
+        out[e["candidate_id"]] = e
+    return out
+
+
 def csv_text(r: Run) -> str:
+    dec = decision_map(r)
+    slot = {p["candidate_id"]: p["slot"] for p in r.plan}
+    oslot = {p["candidate_id"]: p["slot"] for p in (r.baseline_plan or r.plan)}
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["rank", "candidate_id", "mode", "title", "runtime_s", "segments (episode start-end)", "hook", "hook_at_s",
                 "cliffhanger", "why_it_works", "overall", "final", "spoiler", "zero_context", "risks", "engine",
-                "opening", "context", "escalation", "ending", "first_time_viewer", "main_weakness", "situation", "spoiler_evidence"])
+                "opening", "context", "escalation", "ending", "first_time_viewer", "main_weakness", "situation", "spoiler_evidence",
+                "posting_slot", "original_slot", "editor_decision", "decision_reasons", "editor_note"])
     for i, (c, f, _) in enumerate(r.rows, 1):
         segs = " | ".join(f"Ep{s.episode} {fmt_ts(s.start)}-{fmt_ts(s.end)}" for s in c.segments)
         risks = "; ".join(f"{x.severity}:{x.message[:60]}" for x in c.risks if x.severity in ("high", "medium"))
         w.writerow([i, c.candidate_id, c.mode, c.title, c.runtime, segs, c.hook_text, c.hook_offset, c.cliff_text,
                     c.why_it_works, c.scores.overall, f, c.spoiler.label, c.zero_context.verdict, risks, c.judged_by,
                     *[c.explanation.get(k, "") for k in ("opening", "context", "escalation", "ending", "first_time_viewer", "main_weakness")],
-                    c.situation.get("summary", ""), " | ".join(c.spoiler.evidence)])
+                    c.situation.get("summary", ""), " | ".join(c.spoiler.evidence),
+                    slot.get(c.candidate_id, ""), oslot.get(c.candidate_id, ""), dec.get(c.candidate_id, {}).get("decision", ""),
+                    "; ".join(dec.get(c.candidate_id, {}).get("reasons", [])), dec.get(c.candidate_id, {}).get("note", "")])
     return buf.getvalue()
 
 
@@ -541,10 +571,19 @@ def markdown(r: Run, top: int = 25) -> str:
     L_ = [f"# HookForge promos — {r.series.title}", "",
           f"Run `{r.run_id}` · engine `{r.client.label()}` · {len(r.series.episodes)} episodes · "
           f"{len(r.candidates)} candidates, {len(r.rows)} valid · spoiler mode {r.manifest.get('effective_spoiler_mode')}", "",
-          "## Post these first (diversified slate, in posting order)", ""]
+          "## Post these first (diversified slate, in posting order)" + (" — after editor decisions" if decision_map(r) else ""), ""]
     for p in r.plan:
         c, f = by[p["candidate_id"]]
         L_.append(f"{p['slot']}. **{c.title}** (`{c.candidate_id}`, {c.runtime:.0f}s) — {p['why']}")
+    dec = decision_map(r)
+    if dec:
+        titles = {c.candidate_id: c.title for c in r.candidates}
+        L_ += ["", "## Original recommendation (before editor decisions)", ""]
+        L_ += [f"{p['slot']}. {p['title']} (`{p['candidate_id']}`)" + ("" if p["candidate_id"] in {x["candidate_id"] for x in r.plan}
+                                                                     else " — not in the current slate") for p in r.baseline_plan]
+        L_ += ["", f"## Editor decisions ({len(dec)})", "", "| Promo | Decision | Reasons | Note | When |", "|---|---|---|---|---|"]
+        L_ += [f"| {titles.get(k, k)} (`{k}`) | {e['decision']} | {', '.join(e.get('reasons', []))} | {e.get('note', '')} | {e['ts']} |"
+               for k, e in dec.items()]
     L_ += ["", f"## Top {top} individually ranked", ""]
     for i, (c, f, notes) in enumerate(r.rows[:top], 1):
         L_.append(f"### {i}. {c.title} — `{c.candidate_id}`")

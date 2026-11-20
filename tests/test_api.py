@@ -33,7 +33,10 @@ def test_api_end_to_end(tmp_path, monkeypatch):
         assert cl.get("/api/quality").status_code == 200
         for fmt in ("md", "csv", "json"):
             assert cl.get(f"/api/export/{fmt}").status_code == 200
-        assert cl.get(f"/api/episode/1").json()["events"]
+        ep1 = cl.get(f"/api/episode/1").json()
+        assert ep1["events"] and ep1["promo_spans"]
+        assert all(0 <= a < b <= ep1["duration"] + 0.01 for p in ep1["promo_spans"] for a, b in p["spans"])
+        assert {"valid", "finished"} <= set(cl.get("/api/status").json()["runs"][0])
         assert cl.get("/").status_code == 200
 
 
@@ -48,3 +51,68 @@ def test_public_demo_refuses_local_paths(tmp_path, monkeypatch):
         assert r.status_code == 403
     monkeypatch.delenv("HOOKFORGE_PUBLIC_DEMO")
     importlib.reload(srv)
+
+
+def test_decisions_are_per_project_and_exported(tmp_path, monkeypatch):
+    """Decisions apply only to the project they were made in; exports carry the plan, the original
+    recommendation and the decisions; clearing one project's decisions leaves the others."""
+    import csv, io, json, time
+    for k, v in (("RUNS_DIR", tmp_path / "runs"), ("CACHE_DIR", tmp_path / "cache"), ("FEEDBACK_FILE", tmp_path / "fb.json")):
+        monkeypatch.setenv(f"HOOKFORGE_{k}", str(v))
+    monkeypatch.setenv("HOOKFORGE_PROVIDER", "none")
+    import app.server as srv
+    importlib.reload(srv)
+    with TestClient(srv.app) as cl:
+        a = cl.get("/api/status").json()["loaded"]
+        time.sleep(1.1)                       # run ids have one-second resolution
+        assert cl.post("/api/run", json={"source": "sample"}).status_code == 200
+        for _ in range(100):
+            if cl.get("/api/status").json()["job"]["status"] != "running":
+                break
+            time.sleep(0.1)
+        b = cl.get("/api/status").json()["loaded"]
+        assert a != b
+        cl.post(f"/api/open/{a}")
+        top = cl.get("/api/promos?view=ranked&limit=1").json()["items"][0]["candidate_id"]
+        cl.post("/api/feedback", json={"candidate_id": top, "decision": "approve", "reasons": [], "note": "keep"})
+        s = cl.get("/api/promos?view=slate").json()
+        assert s["decisions"] == 1 and s["original_plan"] and isinstance(s["dropped"], list)
+        assert all(d["why"] for d in s["dropped"])
+        # exports carry the plan, the original recommendation and the decision
+        rows = list(csv.DictReader(io.StringIO(cl.get("/api/export/csv").text)))
+        row = next(r for r in rows if r["candidate_id"] == top)
+        assert row["editor_decision"] == "approve" and row["posting_slot"] and row["original_slot"]
+        md = cl.get("/api/export/md").text
+        assert "after editor decisions" in md and "## Original recommendation" in md and "## Editor decisions (1)" in md
+        js = json.loads(cl.get("/api/export/json").text)
+        assert js["editor_decisions"][0]["candidate_id"] == top and js["original_posting_plan"]
+        # the other project is untouched
+        cl.post(f"/api/open/{b}")
+        assert cl.get("/api/feedback").json()["entries"] == []
+        other = cl.get("/api/promos?view=ranked&limit=50").json()["items"]
+        assert not any("approved by editor" in (x.get("feedback_notes") or []) for x in other)
+        assert cl.get("/api/promos?view=slate").json()["decisions"] == 0
+        # clearing project b leaves project a's decision in place
+        cl.delete("/api/feedback")
+        cl.post(f"/api/open/{a}")
+        assert len(cl.get("/api/feedback").json()["entries"]) == 1
+
+
+def test_csv_includes_editor_note_and_decision(tmp_path, monkeypatch):
+    import csv, io
+    for k, v in (("RUNS_DIR", tmp_path / "runs"), ("CACHE_DIR", tmp_path / "cache"), ("FEEDBACK_FILE", tmp_path / "fb.json")):
+        monkeypatch.setenv(f"HOOKFORGE_{k}", str(v))
+    monkeypatch.setenv("HOOKFORGE_PROVIDER", "none")
+    import app.server as srv
+    importlib.reload(srv)
+    with TestClient(srv.app) as cl:
+        top = cl.get("/api/promos?view=ranked&limit=1").json()["items"][0]["candidate_id"]
+        cl.post("/api/feedback", json={"candidate_id": top, "decision": "approve", "reasons": ["great_hook"], "note": "use as opener"})
+        cl.post("/api/feedback", json={"candidate_id": top, "decision": "neutral", "reasons": [], "note": "trim the last beat"})
+        rows = list(csv.DictReader(io.StringIO(cl.get("/api/export/csv").text)))
+        assert list(rows[0])[-5:] == ["posting_slot", "original_slot", "editor_decision", "decision_reasons", "editor_note"]
+        row = next(r for r in rows if r["candidate_id"] == top)
+        assert (row["editor_decision"], row["decision_reasons"], row["editor_note"]) == ("approve", "great_hook", "trim the last beat")
+        assert all(r["editor_note"] == "" for r in rows if r["candidate_id"] != top)
+        assert "trim the last beat" in cl.get("/api/export/md").text
+        assert cl.get("/api/export/json").json()["editor_decisions"][0]["decision"] == "approve"

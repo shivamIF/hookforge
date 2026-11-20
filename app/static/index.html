@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HookForge</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo">◆</span> HookForge <span class="sub">promo intelligence</span></div>
+  <a class="brand" href="#/home"><span class="logo">◆</span> HookForge <span class="sub">promo intelligence</span></a>
   <div class="series" id="seriesTitle">—</div>
   <div class="topctl">
-    <span class="engine" id="engineBadge">engine</span>
-    <label class="sel">Spoilers
+    <span class="engine" id="engineBadge" title="Engine that analysed the open project">engine</span>
+    <label class="sel" title="How much story a promo may reveal">Spoilers
       <select id="spoilerMode">
         <option value="conservative">Conservative</option>
         <option value="balanced">Balanced</option>
@@ -32,12 +32,11 @@
   </div>
 </header>
 <nav class="side">
-  <a href="#/discover" data-r="discover"><i>▶</i>Promos</a>
-  <a href="#/overview" data-r="overview"><i>◎</i>Series intelligence</a>
-  <a href="#/brief" data-r="brief"><i>✎</i>Creative brief</a>
-  <a href="#/quality" data-r="quality"><i>✓</i>Quality &amp; failures</a>
-  <a href="#/feedback" data-r="feedback"><i>↺</i>Editor feedback</a>
-  <a href="#/run" data-r="run"><i>＋</i>New run</a>
+  <a href="#/home" data-r="home"><i>⌂</i>Home</a>
+  <a href="#/world" data-r="world"><i>◎</i>Story World</a>
+  <a href="#/discover" data-r="discover"><i>▶</i>Discover</a>
+  <a href="#/studio" data-r="studio"><i>◧</i>Promo Studio</a>
+  <a href="#/review" data-r="review"><i>✓</i>Review &amp; Plan</a>
   <div class="sidefoot" id="sideFoot"></div>
 </nav>
 <main id="view"><div class="loading">Loading…</div></main>

@@ -24,7 +24,7 @@ from hookforge.config import ROOT, load_settings
 from hookforge.feedback import REASONS, FeedbackStore, preferences
 from hookforge.ingest.parser import fmt_ts
 from hookforge.intel.llm_stages import event_line
-from hookforge.pipeline import Run, cand_dict, csv_text, load_run, markdown, rerank, run_pipeline, search_brief
+from hookforge.pipeline import Run, cand_dict, csv_text, load_run, markdown, project_feedback, rerank, run_pipeline, search_brief
 
 PUBLIC = os.environ.get("HOOKFORGE_PUBLIC_DEMO") == "1"
 SAMPLE = ROOT / "samples" / "the_night_nurse"
@@ -64,6 +64,7 @@ def list_runs() -> List[Dict]:
             continue
         out.append({"run_id": j["run_id"], "title": j.get("input", {}).get("title"), "engine": j.get("engine"),
                     "episodes": j.get("input", {}).get("episodes"), "candidates": j.get("counts", {}).get("candidates"),
+                    "valid": j.get("counts", {}).get("valid"), "finished": j.get("finished") or j.get("started"),
                     "dir": str(m.parent)})
     return out
 
@@ -97,6 +98,7 @@ class RunReq(BaseModel):
     model: str = ""
     base_url: str = ""
     spoiler_mode: str = "balanced"
+    title: str = ""                   # optional project name
 
 
 def _start(source, overrides, name, title=None):
@@ -139,7 +141,7 @@ def start_run(req: RunReq):
         if not src.exists():
             raise HTTPException(400, f"Path not found: {src}")
     return _start(src, _overrides(req.provider, req.model, req.base_url, req.spoiler_mode),
-                  "sample" if req.source == "sample" else "local")
+                  "sample" if req.source == "sample" else "local", req.title.strip() or None)
 
 
 @app.post("/api/upload")
@@ -196,7 +198,12 @@ def episode(n: int):
     return {"number": n, "logline": ep.logline, "continuity": ep.continuity, "duration": ep.duration,
             "scenes": [s.model_dump() for s in ep.scenes],
             "events": [{**e.model_dump(), "tc": fmt_ts(e.start), "beat": r.beats[e.event_id].model_dump()} for e in ep.events],
-            "promos": [c.candidate_id for c, _, _ in r.rows if n in c.episodes][:20]}
+            "promos": [c.candidate_id for c, _, _ in r.rows if n in c.episodes][:20],
+            # where each ranked promo sits on this episode's timeline (Story World overlay)
+            "promo_spans": [{"candidate_id": c.candidate_id, "title": c.title, "rank": i + 1, "final": f, "mode": c.mode,
+                             "spoiler": c.spoiler.label, "runtime": c.runtime,
+                             "spans": [[s.start, s.end] for s in c.segments if s.episode == n]}
+                            for i, (c, f, _) in enumerate(r.rows) if n in c.episodes][:30]}
 
 
 # ------------------------------------------------------------------ promos
@@ -218,8 +225,36 @@ def promos(view: str = "ranked", limit: int = 60):
         for s in r.slate:
             i, c, f, n = pos[s["candidate_id"]]
             items.append({**card(r, c, f, n, i), "slate": s})
-        return {"items": items, "plan": r.plan}
+        return {"items": items, "plan": r.plan, "original_plan": r.baseline_plan, "dropped": _dropped(r),
+                "decisions": len(project_feedback(r))}
     return {"items": [card(r, c, f, n, i + 1) for i, (c, f, n) in enumerate(r.rows[:limit])], "total": len(r.rows)}
+
+
+def _dropped(r: Run) -> List[Dict]:
+    """Promos in the original recommendation that are not in the slate after editor decisions, with the reason."""
+    from hookforge.rank import similarity
+    now = {p["candidate_id"] for p in r.plan}
+    pos = {c.candidate_id: (i + 1, c, f) for i, (c, f, _) in enumerate(r.rows)}
+    picks = [pos[x][1] for x in now if x in pos]
+    best = r.rows[0][1] if r.rows else 0.0
+    out = []
+    for p in r.baseline_plan:
+        cid = p["candidate_id"]
+        if cid in now or cid not in pos:
+            continue
+        rank_, c, f = pos[cid]
+        sim = max((similarity(c, o, r.sem) for o in picks), default=0.0)
+        if f < best - 0.12:
+            why = (f"score {f:.3f} is now below the slate's quality bar ({best - 0.12:.3f} = top score {best:.3f} − 0.12); "
+                   "decisions raised other promos' scores")
+        elif sim >= 0.55:
+            why = f"too similar ({sim:.2f}) to a promo now in the slate"
+        else:
+            why = "another promo added more variety after the decisions"
+        if c.feedback_notes and "rejected by editor" in c.feedback_notes:
+            why = "rejected by the editor"
+        out.append({"candidate_id": cid, "title": c.title, "original_slot": p["slot"], "rank": rank_, "final": f, "why": why})
+    return out
 
 
 @app.get("/api/promo/{cid}")
@@ -261,20 +296,20 @@ def feedback(fb: FB):
     c = r.cand(fb.candidate_id)
     rec = FeedbackStore(r.settings.feedback_file).add(c, fb.decision, fb.reasons, fb.note, r.run_id)
     rerank(r)
-    return {"saved": rec, "preferences": preferences(FeedbackStore(r.settings.feedback_file).load())}
+    return {"saved": rec, "preferences": preferences(project_feedback(r))}
 
 
 @app.get("/api/feedback")
 def get_feedback():
     r = current()
-    entries = FeedbackStore(r.settings.feedback_file).load()
-    return {"entries": entries, "preferences": preferences(entries)}
+    entries = project_feedback(r)                 # this project's decisions only
+    return {"entries": entries, "preferences": preferences(entries), "run_id": r.run_id}
 
 
 @app.delete("/api/feedback")
 def clear_feedback():
     r = current()
-    FeedbackStore(r.settings.feedback_file).clear()
+    FeedbackStore(r.settings.feedback_file).clear_for(r.run_id)   # other projects keep their decisions
     rerank(r)
     return {"cleared": True}
 
@@ -331,7 +366,9 @@ def export(fmt: str):
                         headers={"Content-Disposition": f'attachment; filename="hookforge_{r.run_id}.csv"'})
     if fmt == "json":
         data = [card(r, c, f, n, i + 1) for i, (c, f, n) in enumerate(r.rows)]
-        return Response(json.dumps({"run_id": r.run_id, "slate": r.slate, "posting_plan": r.plan, "ranked": data}, indent=1),
+        return Response(json.dumps({"run_id": r.run_id, "slate": r.slate, "posting_plan": r.plan,
+                                    "original_posting_plan": r.baseline_plan, "dropped_from_original": _dropped(r),
+                                    "editor_decisions": project_feedback(r), "ranked": data}, indent=1),
                         media_type="application/json",
                         headers={"Content-Disposition": f'attachment; filename="hookforge_{r.run_id}.json"'})
     raise HTTPException(400, "fmt must be md, csv or json")
