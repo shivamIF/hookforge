@@ -55,6 +55,17 @@ HOOKFORGE_PUBLIC_DEMO=1 HOOKFORGE_PROVIDER=none .venv/bin/uvicorn app.server:app
 
 ---
 
+## Running on Windows
+
+1. Install Python 3.10+ from python.org (tick **Add python.exe to PATH**).
+2. Get the code: `git clone https://github.com/shivamIF/hookforge.git`, or unzip a bundle made on
+   your Mac with `scripts/make_transfer_bundle.sh` (code + your `private/` runs, **without** API keys).
+3. Double-click `setup_windows.bat` once, then `start_windows.bat` (opens http://localhost:8765).
+   Pass another port as an argument: `start_windows.bat 8770`.
+4. Re-enter your API key in Home → Advanced settings → Model & API (keys are never copied over).
+
+---
+
 ## Quick start
 
 ```bash
